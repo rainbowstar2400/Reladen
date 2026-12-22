@@ -228,12 +228,18 @@ export function HomeContent() {
     };
   }, [conversationNotifications, residentNameMap]);
 
-  const slideAmount = 'clamp(480px, 30vw, 640px)';
+  // 画面が狭いときは余白を詰め、3枚のパネルと詳細パネルが必ず収まる幅にする
+  const pagePadding = 'max(24px, min(7.5vw, 144px, 22vw - 176px))';
+  const panelGap = 'clamp(16px, 1.25vw, 32px)';
+  const contentWidth = `(100vw - 2 * ${pagePadding})`;
+  const columnsWidth = `(${contentWidth} - 2 * ${panelGap})`;
+  const panelLeft = `min(clamp(400px, 26vw, 540px), ${columnsWidth} * 0.35)`;
+  const slideAmount = `min(clamp(480px, 30vw, 640px), ${contentWidth} - ${panelLeft})`;
   const panelVars = {
-    '--panel-left': 'clamp(400px,26vw,540px)',
-    '--panel-center': 'clamp(350px,23.5vw,470px)',
-    '--panel-right': 'clamp(400px,23.5vw,500px)',
-    '--panel-gap': 'clamp(16px,1.25vw,32px)',
+    '--panel-left': panelLeft,
+    '--panel-center': `min(clamp(350px, 23.5vw, 470px), ${columnsWidth} * 0.3)`,
+    '--panel-right': `min(clamp(400px, 23.5vw, 500px), ${columnsWidth} * 0.35)`,
+    '--panel-gap': panelGap,
     '--panel-slide': slideAmount,
   } as React.CSSProperties;
   const panelGridStyle = {
@@ -643,7 +649,8 @@ export function HomeContent() {
 
   return (
     <div
-      className={`relative z-10 flex min-h-screen flex-col gap-[clamp(24px,2.5vw,56px)] px-[clamp(32px,7.5vw,144px)] py-[clamp(16px,1.25vw,32px)] pb-[clamp(18px,1.5vw,36px)] ${fontJp.className}`}
+      className={`relative z-10 flex min-h-screen flex-col gap-[clamp(24px,2.5vw,56px)] py-[clamp(16px,1.25vw,32px)] pb-[clamp(18px,1.5vw,36px)] ${fontJp.className}`}
+      style={{ paddingInline: pagePadding }}
     >
       <header className="flex justify-center">
         <GlassPanel
@@ -682,7 +689,7 @@ export function HomeContent() {
           </div>
         ) : (
         <div
-          className="relative grid items-start gap-[clamp(16px,1.25vw,32px)] max-[1240px]:grid-cols-1"
+          className="relative grid items-start gap-[clamp(16px,1.25vw,32px)]"
           style={panelGridStyle}
         >
           <motion.div
@@ -749,18 +756,32 @@ export function HomeContent() {
                       }];
                   return (
                     <>
-                      <div className="grid grid-cols-[4em_1fr_auto] items-center gap-[10px] px-1 py-[6px] text-[16px] leading-[1.1]">
+                      <div className="grid grid-cols-[4em_1fr_auto] items-center gap-[10px] px-1 py-[6px] text-[16px] leading-[1.1] max-[1400px]:grid-cols-[4em_1fr] max-[1400px]:leading-[1.35]">
                         <span className="overflow-hidden whitespace-nowrap font-semibold text-[#15324b]">
                           {lines[0]?.speaker ?? ''}
                         </span>
                         <span>{lines[0]?.text ?? title}</span>
-                        <span className="text-[16px] font-medium text-black/55">{time}</span>
+                        <span className="text-[16px] font-medium text-black/55 max-[1400px]:hidden">{time}</span>
                       </div>
-                      <div className="grid grid-cols-[4em_1fr_auto] items-center gap-[10px] px-1 py-[6px] text-[16px] leading-[1.1]">
+                      <div className="grid grid-cols-[4em_1fr_auto] items-center gap-[10px] px-1 py-[6px] text-[16px] leading-[1.1] max-[1400px]:grid-cols-[4em_1fr] max-[1400px]:leading-[1.35]">
                         <span className="overflow-hidden whitespace-nowrap font-semibold text-[#15324b]">
                           {lines[1]?.speaker ?? ''}
                         </span>
                         <span>{lines[1]?.text ?? ''}</span>
+                        <button
+                          type="button"
+                          onClick={() => openConversation(n)}
+                          className={
+                            'text-[14px] text-black/60 transition max-[1400px]:hidden hover:translate-x-0.5 ' +
+                            (n.status === 'unread' ? 'underline underline-offset-4' : '')
+                          }
+                        >
+                          見てみる &gt;
+                        </button>
+                      </div>
+                      {/* 狭い画面では、本文の幅を確保するため時刻と操作を下の行にまとめる */}
+                      <div className="hidden items-center justify-between px-1 pt-1 max-[1400px]:flex">
+                        <span className="text-[14px] font-medium text-black/55">{time}</span>
                         <button
                           type="button"
                           onClick={() => openConversation(n)}
@@ -1085,7 +1106,7 @@ export function HomeContent() {
         )}
       </main>
 
-      <footer className="mt-auto grid grid-cols-[1fr_auto_1fr] items-end gap-4 translate-y-[clamp(-64px,-2.5vw,-32px)] max-[1240px]:grid-cols-1 max-[1240px]:justify-items-center">
+      <footer className="mt-auto grid grid-cols-[1fr_auto_1fr] items-end gap-4 translate-y-[clamp(-64px,-2.5vw,-32px)]">
         <button
           type="button"
           onClick={() => navigateDesk('/reports', 'desk')}
@@ -1138,8 +1159,10 @@ export function HomeContent() {
           outline: 2px solid rgba(15, 90, 130, 0.45);
           outline-offset: 2px;
         }
+        /* 押している間も位置を保つ。ずらしを省くとボタンがカーソルの下から外れ、クリックが成立しない */
         :global(.uiDemoNavButton:active) {
-          transform: translateY(1px);
+          transform: translateX(var(--nav-shift, 0)) rotate(var(--nav-rotate, 0))
+            translateY(1px);
         }
       `}</style>
     </div>

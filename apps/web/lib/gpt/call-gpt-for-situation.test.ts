@@ -34,54 +34,39 @@ describe("callGptForSituation", () => {
     vi.clearAllMocks();
   });
 
-  it("20〜30文字の出力はそのまま採用する", async () => {
-    mocks.create.mockResolvedValueOnce({ output_text: "12345678901234567890" }); // 20文字
-
-    const text = await callGptForSituation(baseInput);
-
-    expect(text).toBe("12345678901234567890");
+  it("目安の文字数から多少外れても、生成した描写を採用する", async () => {
+    for (const situation of ["雨上がりの商店街で、傘をたたむ相手と目が合った。店先には焼きたてのパンが並んでいる。", "夜の駅前で偶然会った"]) {
+      mocks.create.mockResolvedValueOnce({ output_text: `「${situation}」\n` });
+      expect(await callGptForSituation(baseInput)).toBe(situation);
+    }
   });
 
-  it("短すぎる出力はフォールバックへ切り替える", async () => {
-    mocks.create.mockResolvedValueOnce({ output_text: "1234567890123456789" }); // 19文字
-
-    const text = await callGptForSituation(baseInput);
-
-    expect(text).not.toBe("1234567890123456789");
-    expect(Array.from(text).length).toBeGreaterThanOrEqual(20);
-  });
-
-  it("長すぎる出力もフォールバックへ切り替える（31文字）", async () => {
-    mocks.create.mockResolvedValueOnce({ output_text: "1234567890123456789012345678901" }); // 31文字
-
-    const text = await callGptForSituation(baseInput);
-
-    expect(text).not.toBe("1234567890123456789012345678901");
-    expect(Array.from(text).length).toBeGreaterThanOrEqual(20);
-  });
-
-  it("recentSituations をプロンプトへ渡し、重複候補を避けてフォールバックする", async () => {
-    const usedSituations = [
-      "夕暮れの帰り道、角を曲がった先でばったり会った",
-      "昼休みの廊下で同時に足を止め、目が合った",
-      "雨宿りの軒先で並んだ瞬間、互いに気づいた",
-      "本棚の前で同じ本に手を伸ばし、顔を見合わせた",
-    ];
-    mocks.create.mockResolvedValueOnce({ output_text: "short" });
-    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
-
-    const text = await callGptForSituation({
+  it("職業と興味を渡す", async () => {
+    mocks.create.mockResolvedValueOnce({ output_text: "公園のベンチで隣に座った" });
+    await callGptForSituation({
       ...baseInput,
-      recentSituations: usedSituations,
+      characterA: { name: "ソウタ", occupation: "パン職人", interests: ["パン作り"] },
     });
-    randomSpy.mockRestore();
+    const userText = mocks.create.mock.calls[0][0].input[1].content[0].text;
+    expect(userText).toContain("ソウタ / 職業: パン職人 / 興味: パン作り");
+  });
 
-    const requestArg = mocks.create.mock.calls[0]?.[0];
-    const userText = requestArg?.input?.[1]?.content?.[0]?.text ?? "";
+  it.each(["", "短い", "あ".repeat(200)])("使えない出力では固定パターンに切り替える", async (output) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.create.mockResolvedValueOnce({ output_text: output });
+    const text = await callGptForSituation(baseInput);
+    expect(text).not.toBe(output);
+    expect(text.length).toBeGreaterThan(8);
+  });
 
-    expect(userText).toContain("- 夕暮れの帰り道、角を曲がった先でばったり会った");
-    expect(userText).toContain("- 本棚の前で同じ本に手を伸ばし、顔を見合わせた");
-    expect(text).toBe("駅前の信号待ちで隣に立ち、自然に会話が始まった");
+  it("固定パターンは時間帯に合うものから、直近と重ならないように選ぶ", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.create.mockRejectedValue(new Error("unavailable"));
+    const used: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      used.push(await callGptForSituation({ ...baseInput, timeOfDay: "夜", recentSituations: [...used] }));
+    }
+    expect(new Set(used).size).toBe(3);
+    expect(used.every((text) => text.includes("夜"))).toBe(true);
   });
 });
-
