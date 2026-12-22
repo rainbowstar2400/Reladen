@@ -7,14 +7,16 @@
 // ------------------------------------------------------------
 
 import { listLocal } from "@/lib/db-local";
-import type { InviteInput } from "@repo/shared/logic/invite";
-import type { TopicThread } from "@repo/shared/types/conversation";
+import { isInviteDue, listInvites } from "@repo/shared/logic/invite";
+import type { WeatherKind, WorldStateRecord } from "@repo/shared/types";
+import type { EventLogStrict, TopicThread } from "@repo/shared/types/conversation";
 import { selectConversationCandidates } from "@/lib/conversation/candidates";
 import type { Resident, Relation } from "@/types";
 
 type StartConversationPayload =
   | { threadId: string }
-  | { participants: [string, string]; invite?: InviteInput };
+  | { participants: [string, string] }
+  | { inviteId: string; weather?: WeatherKind };
 
 class ConversationApiError extends Error {
   status: number;
@@ -67,7 +69,6 @@ async function callConversationApi(input: StartConversationPayload) {
 
     throw new ConversationApiError(res.status, reason);
   }
-  return data as { eventId: string; threadId: string };
 }
 
 function hasNoneRelationBetween(
@@ -462,47 +463,53 @@ export async function triggerConversationNow(
   }
 }
 
-export type InviteResult =
-  | { status: "started"; eventId: string }
-  | { status: "failed"; reason: "already_used" | "sleeping" | "unauthenticated" | "error" };
+/** 誘いの会話を作れなかったとき、次に試すまでの時間（短い間隔で生成を繰り返さないため） */
+const INVITE_RETRY_MS = 15 * 60_000;
+const INVITE_RETRY_AT_KEY = "reladen:invite:retry-at";
+
+/** 会った時刻から変わっていないときだけ、今の天気をその時の天気として使う */
+async function weatherAt(at: string): Promise<WeatherKind | undefined> {
+  const worlds = await listLocal<WorldStateRecord>("world_states");
+  const latest = worlds
+    .filter((w) => !w.deleted && w.weatherCurrent)
+    .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))[0]?.weatherCurrent;
+  return latest && Date.parse(latest.lastChangedAt) <= Date.parse(at) ? latest.kind : undefined;
+}
 
 /**
- * プレイヤーが選んだ2人を誘う。
+ * 会う時刻が来た誘いがあれば、その会話を作る。
  * 次の自動会話の代わりとして扱い、予定時刻を1回分先へ送る（生成回数を増やさないため）。
  */
-export async function inviteConversation(params: {
-  participants: [string, string];
-  invite: InviteInput;
-  baseIntervalMs?: number;
-}): Promise<InviteResult> {
-  const baseIntervalMs = params.baseIntervalMs ?? DEFAULTS.baseIntervalMs;
+export async function runDueInvite(baseIntervalMs = DEFAULTS.baseIntervalMs): Promise<boolean> {
+  let retryAt = 0;
+  try {
+    retryAt = Number(localStorage.getItem(INVITE_RETRY_AT_KEY) ?? 0);
+  } catch { /* ignore */ }
+  if (nowTs() < retryAt) return false;
 
-  // 画面を開いたままの間に寝てしまうことがあるため、直前に確かめる
-  const residents = (await listLocal("residents")) as Resident[];
-  const awakeIds = new Set(selectConversationCandidates(new Date(), residents).map((r) => r.id));
-  if (!params.participants.every((id) => awakeIds.has(id))) {
-    return { status: "failed", reason: "sleeping" };
-  }
+  const invite = listInvites(await listLocal<EventLogStrict>("events"))
+    .find((item) => isInviteDue(item, new Date()));
+  if (!invite || !tryAcquireLock()) return false;
 
-  // 生成中に自動会話が始まらないよう、先に予定を送っておく
   const previousNextRun = readNextRun();
   writeNextRun(nowTs() + jitter(baseIntervalMs));
   try {
-    const { eventId } = await callConversationApi({
-      participants: params.participants,
-      invite: params.invite,
-    });
+    localStorage.setItem(INVITE_RETRY_AT_KEY, String(nowTs() + INVITE_RETRY_MS));
+    await callConversationApi({ inviteId: invite.id, weather: await weatherAt(invite.scheduledAt) });
     markConversationRun(baseIntervalMs);
-    window.dispatchEvent?.(new Event("reladen:request-sync"));
-    return { status: "started", eventId };
+    localStorage.removeItem(INVITE_RETRY_AT_KEY);
+    return true;
   } catch (error) {
     if (previousNextRun !== null) writeNextRun(previousNextRun);
-    if (error instanceof ConversationApiError) {
-      if (error.reason === "invite_already_used") return { status: "failed", reason: "already_used" };
-      if (error.status === 401) return { status: "failed", reason: "unauthenticated" };
-    }
-    console.warn("[Invite] Failed to start conversation:", error);
-    return { status: "failed", reason: "error" };
+    clearLock();
+    if (!(error instanceof ConversationApiError)) throw error;
+    // 再ログインしたら、すぐに作れるようにする
+    if (error.status === 401) localStorage.removeItem(INVITE_RETRY_AT_KEY);
+    console.warn("[Scheduler] Invited conversation was not created:", error.reason);
+    return false;
+  } finally {
+    // 失敗でも同期する。別の端末が先に作っていたときに、その会話を取り込むため
+    window.dispatchEvent?.(new Event("reladen:request-sync"));
   }
 }
 
@@ -611,6 +618,11 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
     if (stopped || running) return;
     running = true;
     try {
+      try {
+        if (await runDueInvite(O.baseIntervalMs)) return;
+      } catch (error) {
+        console.warn("[Scheduler] Failed to run invited conversation:", error);
+      }
       if (nowTs() >= resolveNextRun()) await tick();
     } finally {
       running = false;
@@ -618,22 +630,22 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
     }
   };
 
-  const scheduleNext = (minDelayMs = 1_000) => {
+  const scheduleNext = (minDelayMs = 1_000, maxDelayMs = CHECK_INTERVAL_MS) => {
     if (stopped) return;
     if (timer !== null) window.clearTimeout(timer);
     const remaining = resolveNextRun() - nowTs();
     timer = window.setTimeout(() => {
       timer = null;
       void check();
-    }, Math.max(minDelayMs, Math.min(CHECK_INTERVAL_MS, remaining)));
+    }, Math.max(minDelayMs, Math.min(maxDelayMs, remaining)));
   };
 
-  // 初回起動
-  scheduleNext(STARTUP_DELAY_MS);
+  // 初回起動。閉じている間に会う時刻が来た誘いを待たせないよう、自動会話の予定が先でも確認する
+  scheduleNext(STARTUP_DELAY_MS, STARTUP_DELAY_MS);
 
   // 裏に回っていたタブが表示されたら、すぐに予定時刻を確認する
   const onVis = () => {
-    if (!document.hidden && !running) scheduleNext();
+    if (!document.hidden && !running) scheduleNext(1_000, 1_000);
   };
   document.addEventListener("visibilitychange", onVis);
 

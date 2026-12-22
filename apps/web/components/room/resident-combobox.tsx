@@ -3,9 +3,9 @@
 import React, { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
-export type ResidentOption = { id: string; name: string; sleeping: boolean };
+export type ResidentOption = { id: string; name: string };
 
-/** 名前で絞り込める住人の選択欄。寝ている住人は一覧に出すが選べない */
+/** 名前で絞り込める住人の選択欄 */
 export function ResidentCombobox({
   label,
   options,
@@ -29,8 +29,7 @@ export function ResidentCombobox({
   const term = (query ?? '').trim();
   const matches = options
     .filter((o) => o.name.includes(term))
-    .sort((a, b) => Number(a.sleeping) - Number(b.sleeping) || a.name.localeCompare(b.name, 'ja-JP'));
-  const awakeCount = matches.filter((o) => !o.sleeping).length;
+    .sort((a, b) => a.name.localeCompare(b.name, 'ja-JP'));
 
   const show = () => {
     setActive(0);
@@ -41,7 +40,7 @@ export function ResidentCombobox({
     setQuery(null);
   };
   const choose = (option: ResidentOption | undefined) => {
-    if (!option || option.sleeping) return;
+    if (!option) return;
     onChange(option.id);
     close();
   };
@@ -52,8 +51,8 @@ export function ResidentCombobox({
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!open) show();
-      else if (awakeCount > 0) {
-        const next = (active + (event.key === 'ArrowDown' ? 1 : -1) + awakeCount) % awakeCount;
+      else if (matches.length > 0) {
+        const next = (active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
         setActive(next);
         document.getElementById(`${id}-${matches[next].id}`)?.scrollIntoView({ block: 'nearest' });
       }
@@ -74,7 +73,7 @@ export function ResidentCombobox({
         aria-expanded={open}
         aria-controls={`${id}-list`}
         aria-autocomplete="list"
-        aria-activedescendant={open && active < awakeCount ? `${id}-${matches[active].id}` : undefined}
+        aria-activedescendant={open && active < matches.length ? `${id}-${matches[active].id}` : undefined}
         value={query ?? selectedName}
         placeholder={label}
         disabled={disabled}
@@ -115,20 +114,13 @@ export function ResidentCombobox({
               id={`${id}-${option.id}`}
               role="option"
               aria-selected={option.id === value}
-              aria-disabled={option.sleeping}
-              onMouseEnter={() => {
-                if (!option.sleeping) setActive(index);
-              }}
+              onMouseEnter={() => setActive(index)}
               onClick={() => choose(option)}
               className={
-                'flex items-center justify-between rounded-md px-3 py-1.5 text-base ' +
-                (option.sleeping
-                  ? 'cursor-not-allowed text-slate-400'
-                  : index === active ? 'cursor-pointer bg-slate-200/70' : 'cursor-pointer')
+                'cursor-pointer truncate rounded-md px-3 py-1.5 text-base ' + (index === active ? 'bg-slate-200/70' : '')
               }
             >
-              <span className="truncate">{option.name}</span>
-              {option.sleeping && <span className="shrink-0 text-xs">就寝中</span>}
+              {option.name}
             </li>
           ))}
         </ul>

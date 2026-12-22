@@ -1,106 +1,89 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { ResidentCombobox, type ResidentOption } from '@/components/room/resident-combobox';
-import { listLocal } from '@/lib/db-local';
-import { inviteConversation, type InviteResult } from '@/lib/scheduler/conversation-scheduler';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { placeInvite, useInvites, type InviteFailure } from '@/lib/invites/use-invites';
 import { readDayRollover } from '@/lib/use-settings';
-import { hasInvitedToday, INVITE_WISH_MAX_LENGTH } from '@repo/shared/logic/invite';
-import type { WeatherKind } from '@repo/shared/types';
-import type { EventLogStrict } from '@repo/shared/types/conversation';
+import {
+  findOpenInvite, hasInvitedToday, INVITE_TIMINGS, INVITE_WISH_MAX_LENGTH, type InviteTiming,
+} from '@repo/shared/logic/invite';
 
-const FAILURE_MESSAGES: Record<
-  Exclude<Extract<InviteResult, { status: 'failed' }>['reason'], 'already_used'>,
-  string
-> = {
-  sleeping: 'どちらかが眠ってしまったようです。相手を選び直してください。',
+const FAILURE_MESSAGES: Record<InviteFailure, string> = {
+  invite_open: '前に誘った2人が、まだ会っていません。',
+  invite_already_used: '今日はもう誘っています。',
+  no_common_time: 'その時間帯は、2人とも起きている時間がありません。「いつごろ」を変えてみてください。',
   unauthenticated: 'ログインの期限が切れています。ログインし直してください。',
   error: 'うまく誘えませんでした。少し待ってから、もう一度試してください。',
 };
 
 export function InvitePanel({
   candidates,
-  weather,
-  conditionLabel,
   onClose,
-  onStarted,
+  onPlaced,
 }: {
   candidates: ResidentOption[];
-  weather?: WeatherKind;
-  /** 今の時刻と天気。書く内容の手がかりとして見せる */
-  conditionLabel: string;
   onClose: () => void;
-  onStarted: (eventId: string) => void;
+  onPlaced: () => Promise<void>;
 }) {
+  const { data: invites = [] } = useInvites();
   const [picked, setPicked] = useState<[string | null, string | null]>([null, null]);
   const [wish, setWish] = useState('');
-  const [usedToday, setUsedToday] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [timing, setTiming] = useState<InviteTiming>('any');
+  const [sending, setSending] = useState(false);
+  const [placed, setPlaced] = useState(false);
   const [dayRollover] = useState(readDayRollover);
   const [message, setMessage] = useState<string | null>(null);
-  // 待っている間に閉じられたら、できた会話を勝手に開かない（会話の一覧には届く）
-  const mounted = useRef(true);
 
-  useEffect(() => {
-    mounted.current = true;
-    listLocal<EventLogStrict>('events')
-      .then((events) => {
-        if (mounted.current) setUsedToday(hasInvitedToday(events, new Date(), readDayRollover()));
-      })
-      .catch(() => { /* 使用済みかどうかはサーバーでも確かめる */ });
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const nameOf = (id: string | null) => candidates.find((c) => c.id === id)?.name ?? '住人';
+  const open = findOpenInvite(invites);
+  const usedToday = hasInvitedToday(invites, new Date(), dayRollover);
+  const blocked = placed || (!sending && (open || usedToday));
 
   const pick = (slot: 0 | 1, id: string | null) => {
     setMessage(null);
     setPicked((prev) => (slot === 0 ? [id, prev[1]] : [prev[0], id]));
   };
 
-  const nameOf = (id: string | null) => candidates.find((c) => c.id === id)?.name ?? '住人';
   const [first, second] = picked;
-  const canInvite = Boolean(first && second) && wish.trim().length > 0 && !pending && !usedToday;
+  const canInvite = Boolean(first && second) && wish.trim().length > 0 && !sending;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!canInvite || !first || !second) return;
-    setPending(true);
+    setSending(true);
     setMessage(null);
-    const result = await inviteConversation({
-      participants: [first, second],
-      invite: { wish: wish.trim(), weather, dayRollover },
-    });
-    if (!mounted.current) return;
-    if (result.status === 'started') {
-      onStarted(result.eventId);
-      return;
+    const failure = await placeInvite({ participants: [first, second], wish, timing, dayRollover });
+    if (failure) {
+      setMessage(FAILURE_MESSAGES[failure]);
+    } else {
+      setPlaced(true);
+      await onPlaced();
     }
-    setPending(false);
-    if (result.reason === 'already_used') setUsedToday(true);
-    else setMessage(FAILURE_MESSAGES[result.reason]);
+    setSending(false);
   };
 
   return (
     <form onSubmit={submit} aria-label="住人を誘う">
       <div className="flex items-start justify-between border-b border-black/10 p-4">
-        <div>
-          <h2 className="text-lg font-medium">2人を誘う</h2>
-          <p className="text-sm text-slate-600">{conditionLabel}</p>
-        </div>
+        <h2 className="text-lg font-medium">2人を誘う</h2>
         <button type="button" onClick={onClose} className="rounded-md p-1 hover:bg-black/5" aria-label="閉じる">
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      {usedToday ? (
-        <p className="px-5 py-8 text-center text-base">
-          今日はもう誘いました。<br />{dayRollover} を過ぎたら、また誘えます。
+      {blocked ? (
+        <p className="px-5 py-8 text-center text-base leading-relaxed" aria-live="polite">
+          {placed
+            ? <>{nameOf(first)}と{nameOf(second)}を誘いました。<br />どんな話をするかは、会ってからのお楽しみ。</>
+            : open
+              ? <>{nameOf(open.participants[0])}と{nameOf(open.participants[1])}を誘っています。<br />2人が会うのを待ちましょう。</>
+              : <>今日はもう誘いました。<br />{dayRollover} を過ぎたら、また誘えます。</>}
         </p>
       ) : (
         <div className="space-y-5 p-5">
-          <fieldset disabled={pending}>
+          <fieldset disabled={sending}>
             <legend className="mb-2 text-sm font-medium">誰と誰を？</legend>
             <div className="flex items-center gap-3">
               {([0, 1] as const).map((slot) => (
@@ -111,7 +94,7 @@ export function InvitePanel({
                     options={candidates.filter((c) => c.id !== picked[1 - slot])}
                     value={picked[slot]}
                     onChange={(id) => pick(slot, id)}
-                    disabled={pending}
+                    disabled={sending}
                   />
                 </React.Fragment>
               ))}
@@ -127,7 +110,7 @@ export function InvitePanel({
               value={wish}
               onChange={(e) => setWish(e.target.value)}
               maxLength={INVITE_WISH_MAX_LENGTH}
-              disabled={pending}
+              disabled={sending}
               autoComplete="off"
               placeholder="例：並んで空を見上げている"
               className="w-full rounded-[10px] border border-black/10 bg-white/70 px-3 py-2 text-base"
@@ -135,11 +118,21 @@ export function InvitePanel({
             <p className="mt-1.5 text-xs text-slate-600">どんなふうに過ごすかは、2人しだいです。</p>
           </div>
 
-          <div aria-live="polite" className="min-h-[1.25rem] text-sm">
-            {pending
-              ? `${nameOf(first)}と${nameOf(second)}に声をかけています…`
-              : message}
+          <div className="flex items-center gap-3">
+            <span id="invite-timing" className="text-sm font-medium">いつごろ？</span>
+            <Select value={timing} onValueChange={(v) => { setMessage(null); setTiming(v as InviteTiming); }} disabled={sending}>
+              <SelectTrigger aria-labelledby="invite-timing" className="h-9 w-[130px] rounded-[10px] border border-black/10 bg-white/70 px-3 text-base text-slate-700">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(INVITE_TIMINGS).map(([key, { label }]) => (
+                  <SelectItem key={key} value={key}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
+
+          <div aria-live="polite" className="min-h-[1.25rem] text-sm">{message}</div>
 
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-slate-600">誘えるのは1日1回です</span>

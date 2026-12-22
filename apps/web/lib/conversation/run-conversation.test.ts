@@ -423,23 +423,34 @@ describe("run-conversation", () => {
   });
 
   describe("誘う", () => {
-    const invite = { wish: "並んで夜空を見上げる", weather: "cloudy" as const, dayRollover: "05:00" as const };
+    const invite = {
+      id: "99999999-9999-4999-8999-999999999999",
+      type: "invite" as const,
+      participants: [A_ID, B_ID] as [string, string],
+      wish: "並んで夜空を見上げる",
+      timing: "night" as const,
+      invitedAt: "2026-12-23T01:00:00.000Z",
+      scheduledAt: "2026-12-23T12:40:00.000Z", // 日本時間 21:40
+      status: "running" as const,
+    };
     const withTable = (name: string, rows: unknown[]) => {
       const fallback = mocks.listKV.getMockImplementation();
       mocks.listKV.mockImplementation(async (table: string) => (table === name ? rows : fallback?.(table) ?? []));
     };
 
     it("話題の抽選と場面生成をせず、伝えた場面で会話し、記録を残す", async () => {
-      await runConversationFromApi({ participants: [A_ID, B_ID], invite });
+      await runConversationFromApi({ invite, weather: "cloudy" });
 
       expect(mocks.selectTopic).not.toHaveBeenCalled();
       expect(mocks.callGptForSituation).not.toHaveBeenCalled();
       const [promptInput] = mocks.callGptForConversation.mock.calls[0];
       expect(promptInput.invite).toEqual({ wish: invite.wish, firstMeeting: false });
-      expect(promptInput.environment.weather).toBe("くもり");
+      expect(promptInput.environment).toEqual({ timeOfDay: "夜", weather: "くもり" });
+      expect(promptInput.gameDate).toBe("12月23日");
       expect(mocks.buildConversationStructure.mock.calls[0][0].bothWilling).toBe(true);
       expect(mocks.persistConversation).toHaveBeenCalledWith(expect.objectContaining({
-        invite: { wish: invite.wish, invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
+        invite: { id: invite.id, wish: invite.wish },
+        occurredAt: new Date(invite.scheduledAt),
       }));
       expect(mocks.putKV).not.toHaveBeenCalledWith("relations", expect.anything());
     });
@@ -447,7 +458,7 @@ describe("run-conversation", () => {
     it("関係なしの2人は初対面として会話し、顔見知りになる", async () => {
       withTable("relations", [{ id: "r", a_id: B_ID, b_id: A_ID, type: "none", deleted: false }]);
 
-      await runConversationFromApi({ participants: [A_ID, B_ID], invite });
+      await runConversationFromApi({ invite });
 
       expect(mocks.callGptForConversation.mock.calls[0][0].invite.firstMeeting).toBe(true);
       expect(mocks.putKV).toHaveBeenCalledWith("relations", expect.objectContaining({ id: "r", type: "acquaintance" }));
@@ -456,13 +467,6 @@ describe("run-conversation", () => {
     it("誘いがなければ、関係なしの2人はこれまでどおり会話しない", async () => {
       withTable("relations", [{ id: "r", a_id: A_ID, b_id: B_ID, type: "none", deleted: false }]);
       await expect(runConversationFromApi({ participants: [A_ID, B_ID] })).rejects.toThrow("relation is 'none'");
-    });
-
-    it("同じ日の2回目は、生成する前に断る", async () => {
-      withTable("events", [{ kind: "conversation", payload: { invite: { wish: "x", invitedAt: new Date().toISOString() } } }]);
-      await expect(runConversationFromApi({ participants: [A_ID, B_ID], invite }))
-        .rejects.toMatchObject({ code: "invite_already_used", status: 409 });
-      expect(mocks.callGptForConversation).not.toHaveBeenCalled();
     });
   });
 

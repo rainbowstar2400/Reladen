@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { inviteInputSchema } from '@repo/shared/logic/invite';
+import { weatherKindEnum } from '@repo/shared/types';
+import { InviteError, runInvite } from '@/lib/invites/invite-store';
 import { ConversationStartError, runConversationFromApi } from '@/lib/conversation/run-conversation';
 import { KvUnauthenticatedError } from '@/lib/db/kv-server';
 
@@ -9,9 +10,11 @@ const startConversationSchema = z.union([
     threadId: z.string().uuid(),
   }).strict(),
   z.object({
-    participants: z.tuple([z.string().uuid(), z.string().uuid()])
-      .refine(([a, b]) => a !== b),
-    invite: inviteInputSchema.optional(),
+    participants: z.tuple([z.string().uuid(), z.string().uuid()]),
+  }).strict(),
+  z.object({
+    inviteId: z.string().uuid(),
+    weather: weatherKindEnum.optional(),
   }).strict(),
 ]);
 
@@ -32,10 +35,18 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { eventId, threadId: ensuredThreadId } = await runConversationFromApi(parsed.data);
+    const input = parsed.data;
+    const { eventId, threadId: ensuredThreadId } = "inviteId" in input
+      ? await runInvite(input.inviteId, (invite) => runConversationFromApi({ invite, weather: input.weather }))
+      : await runConversationFromApi(input);
 
     return NextResponse.json({ eventId, threadId: ensuredThreadId });
   } catch (error) {
+    // 別のタブが先に作ったなど、よくある行き違い
+    if (error instanceof InviteError) {
+      return NextResponse.json({ error: error.code }, { status: error.status });
+    }
+
     const err = error as any;
 
     console.error('[Conversations API] Failed to run conversation', {

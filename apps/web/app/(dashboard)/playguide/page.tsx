@@ -51,7 +51,7 @@ export default function PlayguidePage() {
                                 <span className="text-muted-foreground text-sm">
                                     住人どうしの会話が届くエリアです。<br />
                                     選ぶと、会話の内容を読むことができます。<br />
-                                    「誘う」を押すと、2人を選んで、見たい場面を伝えることができます（1日1回）。どう過ごすかは2人しだいです。
+                                    「誘う」を押すと、2人を選んで、見たい場面を伝えることができます（1日1回）。2人はそのうち会い、そのときの会話が届きます。どう過ごすかは2人しだいです。
                                 </span>
                             </li>
                             <li className="bg-card p-4 rounded-lg border shadow-sm">

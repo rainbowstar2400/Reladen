@@ -14,6 +14,8 @@ import { listLocal } from '@/lib/db-local';
 import { useFeelings } from '@/lib/data/feelings';
 import { GlassPanel } from '@/components/ui-demo/glass-panel';
 import { PanelHeader } from '@/components/ui-demo/panel-header';
+import { useInvites } from '@/lib/invites/use-invites';
+import { findOpenInvite } from '@repo/shared/logic/invite';
 import { InvitePanel } from '@/components/room/invite-panel';
 import { useDeskTransition } from '@/components/room/room-transition-context';
 import type { LogDetail } from '@/components/logs/log-detail-panel';
@@ -65,7 +67,6 @@ type ResidentStatusItem = {
   name: string;
   tone: string;
   trustToPlayer?: number;
-  sleeping: boolean;
 };
 
 type HomePanelMode = 'none' | 'right-detail' | 'right-peek' | 'popup-consult' | 'popup-invite';
@@ -93,6 +94,17 @@ function getNotificationTitle(n: NotificationRecord, residentNameMap: Record<str
   return 'お知らせ';
 }
 
+/** 今日の出来事は時刻だけ、それより前は日も添える */
+function formatCardTime(iso: string) {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return time;
+  today.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return `昨日 ${time}`;
+  return `${date.getMonth() + 1}/${date.getDate()} ${time}`;
+}
+
 function getInitialFromTitle(title: string) {
   if (!title) return '・';
   return title.trim().slice(0, 1);
@@ -111,6 +123,8 @@ export function HomeContent() {
   const queryClient = useQueryClient();
   const { data: residents = [] } = useResidents();
   const { data: feelings = [] } = useFeelings();
+  const { data: invites = [] } = useInvites();
+  const openInvite = findOpenInvite(invites);
 
   // Tutorial mode: logged in, name set, but onboarding not completed (< 2 residents)
   const isTutorialMode = Boolean(user && playerProfile && !playerProfile.onboarding_completed);
@@ -129,6 +143,7 @@ export function HomeContent() {
   const [conversationLineMap, setConversationLineMap] = useState<
     Record<string, { speaker: string; text: string }[]>
   >({});
+  const [conversationTimeMap, setConversationTimeMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setNow(new Date());
@@ -159,7 +174,6 @@ export function HomeContent() {
       return {
         // 状態 (active / preparing / sleeping) に応じてインジケータ色を切り替える
         tone: SITUATION_TONE_MAP[situation],
-        sleeping: situation === 'sleeping',
         id: r.id,
         name: r.name ?? '住人',
         trustToPlayer: r.trustToPlayer ?? 0,
@@ -216,15 +230,18 @@ export function HomeContent() {
               text: replaceResidentIds(ln.text, residentNameMap),
             }))
             .slice(0, 2);
-          return [eventId, lines] as const;
+          return [eventId, lines, (ev as any).updated_at as string] as const;
         })
       );
       if (!alive) return;
       const next: Record<string, { speaker: string; text: string }[]> = {};
-      results.forEach(([id, lines]) => {
+      const times: Record<string, string> = {};
+      results.forEach(([id, lines, occurredAt]) => {
         if (id && lines) next[id] = lines;
+        if (id && occurredAt) times[id] = occurredAt;
       });
       setConversationLineMap(next);
+      setConversationTimeMap(times);
     })();
     return () => {
       alive = false;
@@ -303,23 +320,6 @@ export function HomeContent() {
       }
     },
     []
-  );
-
-  // 誘った会話は、できあがったらそのまま開く
-  const openInvitedConversation = useCallback(
-    async (eventId: string) => {
-      setActiveConversationId(eventId);
-      setPanelMode('right-detail');
-      try {
-        await syncNow();
-        const items = (await listLocal('notifications')) as unknown as NotificationRecord[];
-        const n = items.find((item) => ((item as any).linked_event_id ?? item.linkedEventId) === eventId);
-        if (n && n.status !== 'read') markRead.mutate(n.id);
-      } catch {
-        // 既読にできなくても、会話は読める
-      }
-    },
-    [markRead, syncNow]
   );
 
   const closePanel = useCallback(() => {
@@ -750,6 +750,12 @@ export function HomeContent() {
             </div>
           )}
 
+          {openInvite && (
+            <p className="px-1 text-[14px] text-black/60">
+              {openInvite.participants.map((id) => residentNameMap[id] ?? '住人').join('と')}を誘っています
+            </p>
+          )}
+
           {!isLoadingNotifications && conversationCards.length === 0 && (
             <div className="rounded-[14px] border border-white/50 bg-white/25 px-4 py-3 text-base text-black/55 shadow-[inset_0_0_24px_rgba(255,255,255,0.35)]">
               誰も話していないようです。
@@ -778,12 +784,10 @@ export function HomeContent() {
               >
                 {(() => {
                   const title = getNotificationTitle(n, residentNameMap);
-                  const time = new Date(n.occurredAt).toLocaleTimeString('ja-JP', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
                   const linkedEventId =
                     n.linkedEventId ?? (n as any)?.payload?.eventId ?? (n as any)?.eventId;
+                  // 誘った2人は、通知が届くより前に会っていることがある
+                  const time = formatCardTime((linkedEventId && conversationTimeMap[linkedEventId]) || n.occurredAt);
                   const lines = (linkedEventId && conversationLineMap[linkedEventId])
                     ? conversationLineMap[linkedEventId]
                     : [{
@@ -1044,10 +1048,8 @@ export function HomeContent() {
                   <GlassPanel className="pointer-events-auto w-[min(520px,86vw)] bg-white/70 text-slate-700 backdrop-blur-[28px]">
                     <InvitePanel
                       candidates={residentStatusList}
-                      weather={weatherState?.current.kind as WeatherKind | undefined}
-                      conditionLabel={`${now ? now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : '--:--'}・${weatherLabel}`}
                       onClose={closePanel}
-                      onStarted={openInvitedConversation}
+                      onPlaced={async () => { await syncNow(); }}
                     />
                   </GlassPanel>
                 </motion.div>

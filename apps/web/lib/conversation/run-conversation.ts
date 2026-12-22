@@ -24,7 +24,8 @@ import {
   type TopicSelectionInput,
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
-import { hasInvitedToday, type InviteInput } from "@repo/shared/logic/invite";
+import type { WeatherKind } from "@repo/shared/types";
+import type { Invite } from "@repo/shared/logic/invite";
 import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
 import { buildConversationStructure, determineInitiator, type StructureInput } from "@repo/shared/logic/conversation-structure";
 import { shouldGeneratePromise, determineConversationType, type ConversationType } from "@repo/shared/logic/promise";
@@ -142,7 +143,9 @@ export type RunConversationResult = {
 /** APIルートからの入力 */
 export type RunConversationApiArgs =
   | { threadId: string }
-  | { participants: [string, string]; invite?: InviteInput };
+  | { participants: [string, string] }
+  /** 置いておいた誘い。会う時刻の出来事として会話を作る */
+  | { invite: Invite; weather?: WeatherKind };
 
 /** APIルートへの返却 */
 export type RunConversationApiResult = {
@@ -153,8 +156,7 @@ export type RunConversationApiResult = {
 export type ConversationStartErrorCode =
   | "thread_not_found"
   | "invalid_thread_participants"
-  | "preset_load_failed"
-  | "invite_already_used";
+  | "preset_load_failed";
 
 export class ConversationStartError extends Error {
   status: number;
@@ -787,15 +789,14 @@ async function loadRecentEventsForCharacter(
 }
 
 /** 時間帯に基づく環境情報を決定 */
-const WEATHER_LABELS: Record<NonNullable<InviteInput["weather"]>, string> = {
+const WEATHER_LABELS: Record<WeatherKind, string> = {
   sunny: "晴れ",
   cloudy: "くもり",
   rain: "雨",
   storm: "雷雨",
 };
 
-function determineEnvironment(): { timeOfDay: string } {
-  const now = new Date();
+function determineEnvironment(now: Date): { timeOfDay: string } {
   const hourText = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Tokyo",
     hour: "2-digit",
@@ -1248,17 +1249,12 @@ export async function runConversationFromApi(
     participants = threadContext.participants;
     threadStatus = threadContext.status;
   } else {
-    participants = args.participants;
+    participants = "invite" in args ? args.invite.participants : args.participants;
   }
 
   const invite = "invite" in args ? args.invite : undefined;
-  const startedAt = new Date();
-  if (invite) {
-    const events = (await listActiveAny("events")) as unknown as Array<Record<string, any>> | null;
-    if (hasInvitedToday(events ?? [], startedAt, invite.dayRollover)) {
-      throw new ConversationStartError("invite_already_used", 409);
-    }
-  }
+  // 誘いは、画面を閉じている間に時刻が来ていることがある。その場合も、会った時刻の会話として作る
+  const now = invite ? new Date(invite.scheduledAt) : new Date();
 
   // 1) プロフィール読み込み
   const { profiles: characters, nameMap } = await loadCharacterProfiles(participants);
@@ -1306,9 +1302,8 @@ export async function runConversationFromApi(
   }
 
   // 4) 環境決定
-  const environment: { timeOfDay: string; weather?: string } = determineEnvironment();
-  if (invite?.weather) environment.weather = WEATHER_LABELS[invite.weather];
-  const now = new Date();
+  const environment: { timeOfDay: string; weather?: string } = determineEnvironment(now);
+  if ("invite" in args && args.weather) environment.weather = WEATHER_LABELS[args.weather];
   const jst = getJstParts(now);
   const gameDate = `${jst.month}月${jst.day}日`;
 
@@ -1466,7 +1461,8 @@ export async function runConversationFromApi(
     evalResult,
     situation,
     consultEchoId: result.consultEchoId,
-    invite: invite ? { wish: invite.wish, invitedAt: startedAt.toISOString() } : null,
+    invite: invite ? { id: invite.id, wish: invite.wish } : null,
+    occurredAt: invite ? now : undefined,
   });
 
   if (firstMeeting) {
