@@ -29,6 +29,18 @@ export function dominanceScore(traits: Partial<Traits>): number {
   return s * 0.35 + a * 0.3 + e * 0.25 + st * 0.1;
 }
 
+/** 主導性の差を確率に変える強さ。差1.5（活発な人と控えめな人）でおよそ7対3になる */
+const INITIATOR_BIAS = 0.55;
+/** 性格の差がどれだけ大きくても、控えめな側から話しかけることがある */
+const MIN_INITIATOR_PROBABILITY = 0.25;
+
+/** A が主導者になる確率 */
+export function initiatorProbability(traitsA: Partial<Traits>, traitsB: Partial<Traits>): number {
+  const diff = dominanceScore(traitsA) - dominanceScore(traitsB);
+  const probability = 1 / (1 + Math.exp(-INITIATOR_BIAS * diff));
+  return Math.min(1 - MIN_INITIATOR_PROBABILITY, Math.max(MIN_INITIATOR_PROBABILITY, probability));
+}
+
 /**
  * 2キャラの主導者・追随者を決定する
  * 話題提供者（continuation/snippet等で特定のキャラが起点）がいればそちらを優先
@@ -37,6 +49,7 @@ export function determineInitiator(
   charA: CharacterContext,
   charB: CharacterContext,
   topic: SelectedTopic,
+  random: () => number = Math.random,
 ): { initiator: CharacterContext; responder: CharacterContext } {
   // third_party話題の場合、知識を持っている側が主導
   if (topic.source === "third_party" && topic.thirdPartyContext) {
@@ -53,19 +66,8 @@ export function determineInitiator(
     if (bHas && !aHas) return { initiator: charB, responder: charA };
   }
 
-  // デフォルト: dominance スコアで判定
-  const scoreA = dominanceScore(charA.traits);
-  const scoreB = dominanceScore(charB.traits);
-
-  // 僅差（0.5以内）なら対等。軽いランダム要素で決める
-  if (Math.abs(scoreA - scoreB) < 0.5) {
-    // 決定論的にするためIDの辞書順で決定（テスト容易性のため）
-    return charA.id < charB.id
-      ? { initiator: charA, responder: charB }
-      : { initiator: charB, responder: charA };
-  }
-
-  return scoreA >= scoreB
+  // 主導性の高い側に偏らせて抽選する（常に同じ側から話しかけると、もう一方の興味や出来事が話題にならない）
+  return random() < initiatorProbability(charA.traits, charB.traits)
     ? { initiator: charA, responder: charB }
     : { initiator: charB, responder: charA };
 }

@@ -40,6 +40,7 @@ export const conversationEventPayloadSchema = z.object({
   participants: z.tuple([z.string().uuid(), z.string().uuid()]),
   topic: z.string().optional(),
   situation: z.string().optional(),
+  consultEchoId: z.string().uuid().optional(), // この会話に反映した相談
   lines: z.array(conversationLineSchema).min(1),
   meta: eventMetaSchema,
   deltas: z.object({

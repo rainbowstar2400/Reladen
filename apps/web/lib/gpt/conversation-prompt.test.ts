@@ -88,4 +88,18 @@ describe("conversation-prompt", () => {
     input.topic = { source: "continuation", label: "続き" };
     expect(buildUserPrompt(input)).not.toContain(instruction);
   });
+
+  it("相談のその後を、相談した住人の視点で指示する", () => {
+    const input = createInput();
+    expect(buildUserPrompt(input)).not.toContain("【相談のその後】");
+
+    input.consultEcho = {
+      consultId: "c", residentId: B_ID, content: "失敗が怖い。", advice: "小さなことから", reply: "やってみます。",
+    };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("Bは最近、住まいの管理人にこう相談した: 失敗が怖い。");
+    expect(prompt).toContain("管理人の答え: 小さなことから");
+    expect(prompt).toContain("Aは相談のことを知らない");
+    expect(prompt).toContain("悩みがA本人や、Aとの関係のことだと読めるときは");
+  });
 });
