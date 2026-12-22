@@ -35,7 +35,8 @@ const baseGptOut: ConversationOutput = {
     tags: ["雑談・共通"],
     qualityHints: {
       turnBalance: "balanced",
-      tone: "calm",
+      coherence: "good",
+      tone: "gentle",
     },
     debug: [],
     memory: {

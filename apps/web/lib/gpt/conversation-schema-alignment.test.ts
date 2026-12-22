@@ -41,6 +41,7 @@ describe("conversation response schema alignment", () => {
         tags: [],
         qualityHints: {
           turnBalance: "balanced",
+          coherence: "good",
           tone: "neutral",
         },
         debug: [],
@@ -71,6 +72,7 @@ describe("conversation response schema alignment", () => {
         tags: [],
         qualityHints: {
           turnBalance: "balanced",
+          coherence: "good",
           tone: "neutral",
         },
         debug: [],
@@ -101,6 +103,7 @@ describe("conversation response schema alignment", () => {
         tags: [],
         qualityHints: {
           turnBalance: "balanced",
+          coherence: "good",
           tone: "neutral",
         },
         debug: [],
@@ -126,6 +129,7 @@ describe("conversation response schema alignment", () => {
         tags: [],
         qualityHints: {
           turnBalance: "balanced",
+          coherence: "good",
           tone: "neutral",
         },
         debug: [],

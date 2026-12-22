@@ -246,6 +246,7 @@ describe("run-conversation", () => {
           tags: [],
           qualityHints: {
             turnBalance: "balanced",
+            coherence: "good",
             tone: "neutral",
           },
           debug: [],

@@ -23,8 +23,8 @@ function createOutput(params: {
       text: index % 2 === 0 ? params.aText : params.bText,
     })),
     meta: {
-      tags: ["test"],
-      qualityHints: { turnBalance: "balanced" as const, tone: "neutral" },
+      tags: ["雑談・共通" as const],
+      qualityHints: { turnBalance: "balanced" as const, coherence: "good" as const, tone: "neutral" as const },
       debug: [],
       memory: {
         summary: params.summary ?? "会話した",

@@ -28,6 +28,7 @@ const eventMetaSchema = z.object({
   tags: z.array(z.string()).max(12),
   qualityHints: z.object({
     turnBalance: z.enum(['balanced', 'skewed']).optional(),
+    coherence: z.string().optional(), // 旧データには存在しない
     tone: z.string().optional(),
   }).optional(),
   debug: z.array(z.string()).optional(),

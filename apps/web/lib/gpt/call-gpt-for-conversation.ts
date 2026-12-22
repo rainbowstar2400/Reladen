@@ -3,7 +3,7 @@
 
 import OpenAI from "openai";
 import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
-import { conversationOutputSchema, type ConversationOutput } from "@repo/shared/types/conversation-generation";
+import { CONVERSATION_TAGS, conversationOutputSchema, type ConversationOutput } from "@repo/shared/types/conversation-generation";
 import { conversationResponseSchema } from "@repo/shared/gpt/schemas/conversation-output";
 import {
   systemPromptConversation,
@@ -120,6 +120,12 @@ function sanitizeOutput(
 
   // metaの正規化
   const meta = isRecord(obj.meta) ? { ...(obj.meta as Record<string, unknown>) } : {};
+
+  // 語彙外のタグが混ざっても、会話全体を失敗させず取り除く
+  const knownTags = new Set<unknown>(CONVERSATION_TAGS);
+  meta.tags = Array.isArray(meta.tags)
+    ? [...new Set(meta.tags)].filter((tag) => knownTags.has(tag)).slice(0, 3)
+    : [];
 
   // memory の存在保証
   if (!isRecord(meta.memory)) {
