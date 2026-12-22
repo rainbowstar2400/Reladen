@@ -102,4 +102,15 @@ describe("conversation-prompt", () => {
     expect(prompt).toContain("Aは相談のことを知らない");
     expect(prompt).toContain("悩みがA本人や、Aとの関係のことだと読めるときは");
   });
+
+  it("誘いの場面と、初対面であることを伝える", () => {
+    const input = createInput();
+    expect(buildUserPrompt(input)).not.toContain("【管理人の誘い】");
+    input.invite = { wish: "並んで夜空を見上げる", firstMeeting: false };
+    expect(buildUserPrompt(input)).toContain("管理人が見たがっている場面: 「並んで夜空を見上げる」");
+    expect(buildUserPrompt(input)).not.toContain("初対面");
+    input.invite.firstMeeting = true;
+    expect(buildUserPrompt(input)).toContain("関係性: 初対面");
+    expect(buildUserPrompt(input)).toContain("2人は今日が初対面");
+  });
 });

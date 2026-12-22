@@ -14,6 +14,7 @@ import { listLocal } from '@/lib/db-local';
 import { useFeelings } from '@/lib/data/feelings';
 import { GlassPanel } from '@/components/ui-demo/glass-panel';
 import { PanelHeader } from '@/components/ui-demo/panel-header';
+import { InvitePanel } from '@/components/room/invite-panel';
 import { useDeskTransition } from '@/components/room/room-transition-context';
 import type { LogDetail } from '@/components/logs/log-detail-panel';
 import type { ConsultDetail } from '@/components/consults/consult-detail-panel';
@@ -64,9 +65,10 @@ type ResidentStatusItem = {
   name: string;
   tone: string;
   trustToPlayer?: number;
+  sleeping: boolean;
 };
 
-type HomePanelMode = 'none' | 'right-detail' | 'right-peek' | 'popup-consult';
+type HomePanelMode = 'none' | 'right-detail' | 'right-peek' | 'popup-consult' | 'popup-invite';
 
 // モックデータは廃止: 未登録時は空状態メッセージを表示する
 
@@ -105,7 +107,7 @@ export function HomeContent() {
   const { data: weatherState } = useWorldWeather();
   const { data: notifications = [], isLoading: isLoadingNotifications } = useNotifications();
   const markRead = useMarkNotificationRead();
-  const { sync } = useSync();
+  const { sync, syncNow } = useSync();
   const queryClient = useQueryClient();
   const { data: residents = [] } = useResidents();
   const { data: feelings = [] } = useFeelings();
@@ -157,6 +159,7 @@ export function HomeContent() {
       return {
         // 状態 (active / preparing / sleeping) に応じてインジケータ色を切り替える
         tone: SITUATION_TONE_MAP[situation],
+        sleeping: situation === 'sleeping',
         id: r.id,
         name: r.name ?? '住人',
         trustToPlayer: r.trustToPlayer ?? 0,
@@ -254,6 +257,7 @@ export function HomeContent() {
   const isRightDetail = panelMode === 'right-detail';
   const isRightPeek = panelMode === 'right-peek';
   const isPopupConsult = panelMode === 'popup-consult';
+  const isPopupInvite = panelMode === 'popup-invite';
   const showFloatingLayer = isRightDetail || isRightPeek;
   const floatingPanelStyle = isRightDetail
     ? {
@@ -299,6 +303,23 @@ export function HomeContent() {
       }
     },
     []
+  );
+
+  // 誘った会話は、できあがったらそのまま開く
+  const openInvitedConversation = useCallback(
+    async (eventId: string) => {
+      setActiveConversationId(eventId);
+      setPanelMode('right-detail');
+      try {
+        await syncNow();
+        const items = (await listLocal('notifications')) as unknown as NotificationRecord[];
+        const n = items.find((item) => ((item as any).linked_event_id ?? item.linkedEventId) === eventId);
+        if (n && n.status !== 'read') markRead.mutate(n.id);
+      } catch {
+        // 既読にできなくても、会話は読める
+      }
+    },
+    [markRead, syncNow]
   );
 
   const closePanel = useCallback(() => {
@@ -705,7 +726,22 @@ export function HomeContent() {
           <PanelHeader
             icon="🗨️"
             title="会話"
-            right={<span className="text-sm text-black/60">未読 {unreadConversation} 件</span>}
+            right={
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-black/60">未読 {unreadConversation} 件</span>
+                <button
+                  type="button"
+                  disabled={residents.length < 2}
+                  onClick={() => {
+                    closePanel();
+                    setPanelMode('popup-invite');
+                  }}
+                  className="rounded-[10px] border border-black/10 bg-white/60 px-3 py-1 text-[14px] font-medium transition hover:-translate-y-0.5 hover:bg-white/75 disabled:opacity-50"
+                >
+                  誘う
+                </button>
+              </div>
+            }
           />
 
           {isLoadingNotifications && (
@@ -984,6 +1020,29 @@ export function HomeContent() {
                   </div>
                 </motion.aside>
               </>
+            )}
+
+            {isPopupInvite && (
+              <motion.div
+                key="invite"
+                className="absolute inset-0 z-40 flex items-start justify-center rounded-[24px] bg-white/10 backdrop-blur-[6px]"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) closePanel();
+                }}
+              >
+                <div className="w-[min(520px,86vw)] rounded-2xl border border-white/80 bg-[rgba(255,255,255,0.94)] text-slate-700 shadow-[0_8px_16px_rgba(4,18,30,0.18),0_26px_42px_rgba(4,18,30,0.22)]">
+                  <InvitePanel
+                    candidates={residentStatusList}
+                    weather={weatherState?.current.kind as WeatherKind | undefined}
+                    conditionLabel={`${now ? now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : '--:--'}・${weatherLabel}`}
+                    onClose={closePanel}
+                    onStarted={openInvitedConversation}
+                  />
+                </div>
+              </motion.div>
             )}
 
             {isPopupConsult && consultDetail && (

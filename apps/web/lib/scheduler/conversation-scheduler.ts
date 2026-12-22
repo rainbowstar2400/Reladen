@@ -7,13 +7,14 @@
 // ------------------------------------------------------------
 
 import { listLocal } from "@/lib/db-local";
+import type { InviteInput } from "@repo/shared/logic/invite";
 import type { TopicThread } from "@repo/shared/types/conversation";
 import { selectConversationCandidates } from "@/lib/conversation/candidates";
 import type { Resident, Relation } from "@/types";
 
 type StartConversationPayload =
   | { threadId: string }
-  | { participants: [string, string] };
+  | { participants: [string, string]; invite?: InviteInput };
 
 class ConversationApiError extends Error {
   status: number;
@@ -66,6 +67,7 @@ async function callConversationApi(input: StartConversationPayload) {
 
     throw new ConversationApiError(res.status, reason);
   }
+  return data as { eventId: string; threadId: string };
 }
 
 function hasNoneRelationBetween(
@@ -457,6 +459,50 @@ export async function triggerConversationNow(
   } catch (error) {
     if (!force) clearLock();
     throw error;
+  }
+}
+
+export type InviteResult =
+  | { status: "started"; eventId: string }
+  | { status: "failed"; reason: "already_used" | "sleeping" | "unauthenticated" | "error" };
+
+/**
+ * プレイヤーが選んだ2人を誘う。
+ * 次の自動会話の代わりとして扱い、予定時刻を1回分先へ送る（生成回数を増やさないため）。
+ */
+export async function inviteConversation(params: {
+  participants: [string, string];
+  invite: InviteInput;
+  baseIntervalMs?: number;
+}): Promise<InviteResult> {
+  const baseIntervalMs = params.baseIntervalMs ?? DEFAULTS.baseIntervalMs;
+
+  // 画面を開いたままの間に寝てしまうことがあるため、直前に確かめる
+  const residents = (await listLocal("residents")) as Resident[];
+  const awakeIds = new Set(selectConversationCandidates(new Date(), residents).map((r) => r.id));
+  if (!params.participants.every((id) => awakeIds.has(id))) {
+    return { status: "failed", reason: "sleeping" };
+  }
+
+  // 生成中に自動会話が始まらないよう、先に予定を送っておく
+  const previousNextRun = readNextRun();
+  writeNextRun(nowTs() + jitter(baseIntervalMs));
+  try {
+    const { eventId } = await callConversationApi({
+      participants: params.participants,
+      invite: params.invite,
+    });
+    markConversationRun(baseIntervalMs);
+    window.dispatchEvent?.(new Event("reladen:request-sync"));
+    return { status: "started", eventId };
+  } catch (error) {
+    if (previousNextRun !== null) writeNextRun(previousNextRun);
+    if (error instanceof ConversationApiError) {
+      if (error.reason === "invite_already_used") return { status: "failed", reason: "already_used" };
+      if (error.status === 401) return { status: "failed", reason: "unauthenticated" };
+    }
+    console.warn("[Invite] Failed to start conversation:", error);
+    return { status: "failed", reason: "error" };
   }
 }
 

@@ -13,7 +13,7 @@ vi.mock("@/lib/conversation/candidates", () => ({
   selectConversationCandidates: mocks.selectConversationCandidates,
 }));
 
-import { startConversationScheduler, triggerConversationNow } from "@/lib/scheduler/conversation-scheduler";
+import { inviteConversation, startConversationScheduler, triggerConversationNow } from "@/lib/scheduler/conversation-scheduler";
 
 function createMemoryStorage() {
   const map = new Map<string, string>();
@@ -636,5 +636,43 @@ describe("conversation scheduler", () => {
 
     expect(result).toEqual({ status: "skipped", reason: "no_target" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  describe("誘う", () => {
+    const params = {
+      participants: ["resident_A", "resident_B"] as [string, string],
+      invite: { wish: "空を見る" },
+      baseIntervalMs: 900_000,
+    };
+    const NEXT_RUN = "reladen:conv-scheduler:next-run";
+
+    it("次の自動会話の代わりとして、予定を1回分先へ送る", async () => {
+      localStorage.setItem(NEXT_RUN, String(Date.now() + 1_000));
+      fetchMock.mockResolvedValue(createFetchResponse({ ok: true, body: { eventId: "e", threadId: "t" } }));
+
+      expect(await inviteConversation(params)).toEqual({ status: "started", eventId: "e" });
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        participants: params.participants,
+        invite: params.invite,
+      });
+      expect(Number(localStorage.getItem(NEXT_RUN))).toBe(Date.now() + 720_000);
+      expect(await triggerConversationNow({ baseIntervalMs: 900_000 }))
+        .toEqual({ status: "skipped", reason: "recently_ran" });
+    });
+
+    it("誘えなかったときは、自動会話の予定を元に戻す", async () => {
+      const planned = String(Date.now() + 1_000);
+      localStorage.setItem(NEXT_RUN, planned);
+      fetchMock.mockResolvedValue(createFetchResponse({ ok: false, status: 409, body: { error: "invite_already_used" } }));
+
+      expect(await inviteConversation(params)).toEqual({ status: "failed", reason: "already_used" });
+      expect(localStorage.getItem(NEXT_RUN)).toBe(planned);
+    });
+
+    it("寝ている住人は誘わない", async () => {
+      mocks.selectConversationCandidates.mockReturnValue([{ id: "resident_A" }]);
+      expect(await inviteConversation(params)).toEqual({ status: "failed", reason: "sleeping" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

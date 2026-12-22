@@ -50,7 +50,8 @@ export default function PlayguidePage() {
                                 <span className="font-bold block mb-1 text-primary">● 会話</span>
                                 <span className="text-muted-foreground text-sm">
                                     住人どうしの会話が届くエリアです。<br />
-                                    選ぶと、会話の内容を読むことができます。
+                                    選ぶと、会話の内容を読むことができます。<br />
+                                    「誘う」を押すと、2人を選んで、見たい場面を伝えることができます（1日1回）。どう過ごすかは2人しだいです。
                                 </span>
                             </li>
                             <li className="bg-card p-4 rounded-lg border shadow-sm">
@@ -813,7 +814,7 @@ export default function PlayguidePage() {
                             </h3>
                             <p className="text-sm text-muted-foreground leading-relaxed">
                                 関係や印象は、住人どうしの会話などがきっかけで少しずつ変化していきます。<br />
-                                直接操作することはできませんが、会話のきっかけを作るなど、間接的に介入することは可能です。
+                                直接操作することはできませんが、ホームの「誘う」で会話のきっかけを作ることができます。面識のない2人を誘うと、顔見知りになります。
                             </p>
                         </div>
                     </div>

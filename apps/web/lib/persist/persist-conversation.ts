@@ -1,6 +1,7 @@
 // apps/web/lib/persist/persist-conversation.ts
 import { putKV as putAny, listKV as listAny } from "@/lib/db/kv-server";
 import { newId } from "@/lib/newId";
+import type { InviteRecord } from "@repo/shared/logic/invite";
 import type { ConversationOutput } from "@repo/shared/types/conversation-generation";
 import type {
   NotificationRecord,
@@ -251,8 +252,10 @@ export async function persistConversation(params: {
   situation?: string;
   /** この会話に反映した相談。同じ相談を繰り返し持ち出さないために記録する */
   consultEchoId?: string | null;
+  /** プレイヤーの誘いで生まれた会話なら、その内容と日付 */
+  invite?: InviteRecord | null;
 }) {
-  const { gptOut, evalResult, situation, consultEchoId } = params;
+  const { gptOut, evalResult, situation, consultEchoId, invite } = params;
   const now = new Date().toISOString();
 
   // 1) events へ保存
@@ -269,6 +272,7 @@ export async function persistConversation(params: {
       systemLine: evalResult.systemLine,
       situation,
       ...(consultEchoId ? { consultEchoId } : {}),
+      ...(invite ? { invite } : {}),
     },
   } as any);
 

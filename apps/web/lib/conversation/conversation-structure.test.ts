@@ -121,3 +121,25 @@ describe("conversation-structure (third_party)", () => {
   });
 });
 
+
+describe("誘いに応じた2人の態度", () => {
+  it("人付き合いが苦手で頑固な2人でも、面倒がったり突っかかったりしない", () => {
+    const cold = { sociability: 1, activity: 5, expressiveness: 2, empathy: 2, stubbornness: 5 };
+    const base = {
+      characterA: { id: "11111111-1111-4111-8111-111111111111", name: "A", traits: cold, interests: [] },
+      characterB: { id: "22222222-2222-4222-8222-222222222222", name: "B", traits: cold, interests: [] },
+      relation: {
+        type: "acquaintance" as const,
+        feelingAtoB: { label: "none", score: 30 },
+        feelingBtoA: { label: "none", score: 30 },
+      },
+      topic: { source: "small_talk" as const, label: "空を見る" },
+    };
+    for (let i = 0; i < 50; i += 1) {
+      const s = buildConversationStructure({ ...base, bothWilling: true });
+      expect(["enthusiastic", "agreeable"]).toContain(s.initiatorStance);
+      expect(["enthusiastic", "agreeable"]).toContain(s.responderStance);
+      expect(s.temperature).toBe("neutral");
+    }
+  });
+});

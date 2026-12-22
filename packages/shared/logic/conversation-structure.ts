@@ -261,6 +261,8 @@ export type StructureInput = {
   relation: RelationContext;
   topic: SelectedTopic;
   initiatorOverrideId?: string;
+  /** 2人とも誘いに応じて来ている。面倒がる・突っかかる態度から始めない */
+  bothWilling?: boolean;
 };
 
 /**
@@ -269,7 +271,9 @@ export type StructureInput = {
 export function buildConversationStructure(
   input: StructureInput,
 ): ConversationStructure {
-  const { characterA, characterB, relation, topic, initiatorOverrideId } = input;
+  const { characterA, characterB, relation, topic, initiatorOverrideId, bothWilling } = input;
+  const settle = (stance: EmotionalStance): EmotionalStance =>
+    bothWilling && stance !== "enthusiastic" ? "agreeable" : stance;
 
   // 1. 主導者・追随者の決定
   const { initiator, responder } = initiatorOverrideId === characterA.id
@@ -291,12 +295,12 @@ export function buildConversationStructure(
     : relation.feelingBtoA.score;
 
   // 4. 感情スタンスの決定
-  const initiatorStance = determineStance(
+  const initiatorStance = settle(determineStance(
     initiator, true, relation, topic, initiatorTopicInterest, initiatorFavor,
-  );
-  const responderStance = determineStance(
+  ));
+  const responderStance = settle(determineStance(
     responder, false, relation, topic, responderTopicInterest, responderFavor,
-  );
+  ));
 
   // 5. 温度感の決定
   const temperature = determineTemperature(initiatorStance, responderStance, relation.type);

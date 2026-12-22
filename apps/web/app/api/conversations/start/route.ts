@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { inviteInputSchema } from '@repo/shared/logic/invite';
 import { ConversationStartError, runConversationFromApi } from '@/lib/conversation/run-conversation';
 import { KvUnauthenticatedError } from '@/lib/db/kv-server';
 
@@ -8,7 +9,9 @@ const startConversationSchema = z.union([
     threadId: z.string().uuid(),
   }).strict(),
   z.object({
-    participants: z.tuple([z.string().uuid(), z.string().uuid()]),
+    participants: z.tuple([z.string().uuid(), z.string().uuid()])
+      .refine(([a, b]) => a !== b),
+    invite: inviteInputSchema.optional(),
   }).strict(),
 ]);
 

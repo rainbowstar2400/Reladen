@@ -61,6 +61,24 @@ describe("POST /api/conversations/start", () => {
     expect(mocks.runConversationFromApi).toHaveBeenCalledWith({ threadId: THREAD_ID });
   });
 
+  it("誘いの文は前後の空白と改行を整えて渡し、空・長すぎ・同じ住人どうしは断る", async () => {
+    mocks.runConversationFromApi.mockResolvedValue({ eventId: THREAD_ID, threadId: THREAD_ID });
+    const res = await POST(makeRequest({ participants: [A_ID, B_ID], invite: { wish: "  空を\n見る ", weather: "rain" } }));
+    expect(res.status).toBe(200);
+    expect(mocks.runConversationFromApi).toHaveBeenCalledWith({
+      participants: [A_ID, B_ID],
+      invite: { wish: "空を 見る", weather: "rain" },
+    });
+
+    for (const body of [
+      { participants: [A_ID, B_ID], invite: { wish: "  " } },
+      { participants: [A_ID, B_ID], invite: { wish: "あ".repeat(61) } },
+      { participants: [A_ID, A_ID], invite: { wish: "空を見る" } },
+    ]) {
+      expect((await POST(makeRequest(body))).status).toBe(400);
+    }
+  });
+
   it("`{ participants }` を受理する", async () => {
     mocks.runConversationFromApi.mockResolvedValue({
       eventId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
