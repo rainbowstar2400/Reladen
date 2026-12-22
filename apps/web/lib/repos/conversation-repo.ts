@@ -66,6 +66,9 @@ function deriveImpressionLabel(entry: ImpressionDelta | null | undefined): strin
   return null;
 }
 
+/** 会話前の印象。最初の会話で「なし」のままなら変化とみなさない */
+const INITIAL_IMPRESSION = 'none';
+
 export function detectImpressionLabelChanges(events: Array<EventLogStrict>): Map<string, ImpressionChangeFlags> {
   const sorted = [...events]
     .filter((e) => e?.kind === 'conversation' && isConversationPayload(e?.payload))
@@ -93,8 +96,8 @@ export function detectImpressionLabelChanges(events: Array<EventLogStrict>): Map
     const prevA2B = lastLabel.get(keyA2B);
     const prevB2A = lastLabel.get(keyB2A);
 
-    const changedA2B = labelA2B != null ? (prevA2B == null ? true : prevA2B !== labelA2B) : false;
-    const changedB2A = labelB2A != null ? (prevB2A == null ? true : prevB2A !== labelB2A) : false;
+    const changedA2B = labelA2B != null ? (prevA2B ?? INITIAL_IMPRESSION) !== labelA2B : false;
+    const changedB2A = labelB2A != null ? (prevB2A ?? INITIAL_IMPRESSION) !== labelB2A : false;
 
     if (labelA2B != null) lastLabel.set(keyA2B, labelA2B);
     if (labelB2A != null) lastLabel.set(keyB2A, labelB2A);

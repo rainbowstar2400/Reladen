@@ -373,6 +373,7 @@ export function HomeContent() {
       prompt,
       choices,
       replyByChoice,
+      reply: p?.reply ?? null,
       systemAfter,
       selectedChoiceId: serverAnswer?.selectedChoiceId ?? null,
     };

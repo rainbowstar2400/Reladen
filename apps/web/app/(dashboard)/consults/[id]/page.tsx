@@ -63,6 +63,7 @@ function normalizeToConsultDetail(apiData: any, id: string): ConsultDetail {
     prompt,
     choices,
     replyByChoice,
+    reply: p?.reply ?? null,
     systemAfter,
     selectedChoiceId: serverAnswer?.selectedChoiceId ?? null,
   }
