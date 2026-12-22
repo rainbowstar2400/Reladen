@@ -1,15 +1,14 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { ResidentCombobox, type ResidentOption } from '@/components/room/resident-combobox';
 import { listLocal } from '@/lib/db-local';
 import { inviteConversation, type InviteResult } from '@/lib/scheduler/conversation-scheduler';
 import { readDayRollover } from '@/lib/use-settings';
 import { hasInvitedToday, INVITE_WISH_MAX_LENGTH } from '@repo/shared/logic/invite';
 import type { WeatherKind } from '@repo/shared/types';
 import type { EventLogStrict } from '@repo/shared/types/conversation';
-
-export type InviteCandidate = { id: string; name: string; sleeping: boolean };
 
 const FAILURE_MESSAGES: Record<
   Exclude<Extract<InviteResult, { status: 'failed' }>['reason'], 'already_used'>,
@@ -27,14 +26,14 @@ export function InvitePanel({
   onClose,
   onStarted,
 }: {
-  candidates: InviteCandidate[];
+  candidates: ResidentOption[];
   weather?: WeatherKind;
   /** 今の時刻と天気。書く内容の手がかりとして見せる */
   conditionLabel: string;
   onClose: () => void;
   onStarted: (eventId: string) => void;
 }) {
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<[string | null, string | null]>([null, null]);
   const [wish, setWish] = useState('');
   const [usedToday, setUsedToday] = useState(false);
   const [pending, setPending] = useState(false);
@@ -55,23 +54,22 @@ export function InvitePanel({
     };
   }, []);
 
-  const toggle = (id: string) => {
+  const pick = (slot: 0 | 1, id: string | null) => {
     setMessage(null);
-    setPicked((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 2 ? [...prev, id] : prev,
-    );
+    setPicked((prev) => (slot === 0 ? [id, prev[1]] : [prev[0], id]));
   };
 
-  const nameOf = (id: string) => candidates.find((c) => c.id === id)?.name ?? '住人';
-  const canInvite = picked.length === 2 && wish.trim().length > 0 && !pending && !usedToday;
+  const nameOf = (id: string | null) => candidates.find((c) => c.id === id)?.name ?? '住人';
+  const [first, second] = picked;
+  const canInvite = Boolean(first && second) && wish.trim().length > 0 && !pending && !usedToday;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canInvite) return;
+    if (!canInvite || !first || !second) return;
     setPending(true);
     setMessage(null);
     const result = await inviteConversation({
-      participants: [picked[0], picked[1]],
+      participants: [first, second],
       invite: { wish: wish.trim(), weather, dayRollover },
     });
     if (!mounted.current) return;
@@ -104,29 +102,19 @@ export function InvitePanel({
         <div className="space-y-5 p-5">
           <fieldset disabled={pending}>
             <legend className="mb-2 text-sm font-medium">誰と誰を？</legend>
-            <div className="desk-panel-scroll flex max-h-[22vh] flex-wrap gap-3 overflow-y-auto p-1">
-              {candidates.map((c) => {
-                const selected = picked.includes(c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={!selected && (c.sleeping || picked.length === 2)}
-                    onClick={() => toggle(c.id)}
-                    className={
-                      'rounded-full border px-4 py-1.5 text-base transition disabled:opacity-40 ' +
-                      (selected
-                        ? 'border-white bg-white/85 font-medium shadow-[0_0_0_2px_rgba(255,255,255,0.95),0_6px_14px_rgba(6,18,32,0.18)]'
-                        : 'border-black/15 bg-white/45 hover:bg-white/70')
-                    }
-                  >
-                    {selected && <Check className="mr-1 inline h-4 w-4 align-[-2px]" aria-hidden="true" />}
-                    {c.name}
-                    {c.sleeping && <span className="ml-1 text-xs">（就寝中）</span>}
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-3">
+              {([0, 1] as const).map((slot) => (
+                <React.Fragment key={slot}>
+                  {slot === 1 && <span aria-hidden="true">と</span>}
+                  <ResidentCombobox
+                    label={`${slot + 1}人目を選ぶ`}
+                    options={candidates.filter((c) => c.id !== picked[1 - slot])}
+                    value={picked[slot]}
+                    onChange={(id) => pick(slot, id)}
+                    disabled={pending}
+                  />
+                </React.Fragment>
+              ))}
             </div>
           </fieldset>
 
@@ -149,7 +137,7 @@ export function InvitePanel({
 
           <div aria-live="polite" className="min-h-[1.25rem] text-sm">
             {pending
-              ? `${nameOf(picked[0])}と${nameOf(picked[1])}に声をかけています…`
+              ? `${nameOf(first)}と${nameOf(second)}に声をかけています…`
               : message}
           </div>
 
