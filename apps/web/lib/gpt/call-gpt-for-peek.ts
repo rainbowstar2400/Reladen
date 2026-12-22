@@ -3,6 +3,7 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 import { buildPeekPrompt, type PeekPromptInput } from "@repo/shared/gpt/prompts/peek-prompt";
 import { peekOutputSchema, peekOutputJsonSchema, type PeekOutput } from "@repo/shared/gpt/schemas/peek-output";
 
@@ -25,8 +26,7 @@ export async function callGptForPeek(input: PeekPromptInput): Promise<PeekOutput
 
   try {
     const res = await client.responses.create({
-      model: "gpt-5-mini",
-      temperature: 0.9,
+      ...AUX_MODEL_PARAMS,
       max_output_tokens: 200,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },

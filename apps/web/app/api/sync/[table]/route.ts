@@ -105,6 +105,15 @@ function computeMaxSyncVersion(rows: any[]): SyncVersionCursor | null {
   return max;
 }
 
+/**
+ * PostgREST は timestamptz を "+00:00" 付きで返すが、クライアントとの契約は UTC の "Z" 形式。
+ * 応答前に揃えないとサーバー・クライアント双方のスキーマ検証で同期全体が失敗する。
+ */
+function normalizeRowUpdatedAt<T extends { updated_at?: unknown }>(row: T): T {
+  const ms = parseDateMs(row.updated_at);
+  return ms === null ? row : { ...row, updated_at: new Date(ms).toISOString() };
+}
+
 function computeMaxCursor(rows: any[]): LegacySyncCursor | null {
   if (!rows.length) return null;
   let max = rows[0] as { updated_at?: string; id?: string };
@@ -598,6 +607,7 @@ export async function POST(req: NextRequest, { params }: { params: { table: stri
     } else {
       cloud = await pullRowsBySyncVersion(sb, table as AllowedTable, null);
     }
+    cloud = cloud.map(normalizeRowUpdatedAt);
     const maxSyncVersion = formatSyncVersion(computeMaxSyncVersion(cloud));
     const maxCursor = computeMaxCursor(cloud);
 

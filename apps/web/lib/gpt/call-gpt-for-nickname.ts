@@ -3,6 +3,7 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 import { buildNicknamePrompt } from "@repo/shared/gpt/prompts/nickname-prompt";
 import type { NicknameGenerationInput } from "@repo/shared/logic/nickname";
 
@@ -44,8 +45,7 @@ export async function callGptForNickname(
 
   try {
     const res = await client.responses.create({
-      model: "gpt-5-mini",
-      temperature: 0.8,
+      ...AUX_MODEL_PARAMS,
       max_output_tokens: 150,
       instructions: system,
       input: user,

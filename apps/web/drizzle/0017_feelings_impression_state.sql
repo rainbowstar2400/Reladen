@@ -31,7 +31,7 @@ ALTER TABLE feelings ADD COLUMN IF NOT EXISTS base_before_special feeling_base_l
 UPDATE feelings
 SET base_label = CASE
   WHEN label IN ('dislike', 'maybe_dislike', 'none', 'curious', 'maybe_like', 'like', 'love')
-    THEN label::feeling_base_label
+    THEN label::text::feeling_base_label
   ELSE 'none'::feeling_base_label
 END
 WHERE base_label IS NULL;

@@ -326,6 +326,9 @@ export function useUpsertResident() {
       void queryClient.invalidateQueries({ queryKey: ['relations'] });
       void queryClient.invalidateQueries({ queryKey: ['feelings'] });
       void queryClient.invalidateQueries({ queryKey: ['nicknames'] });
+
+      // 会話・覗くAPIはサーバー側の住人を読むため、保存後すぐに送る
+      window.dispatchEvent(new Event('reladen:request-sync'));
     },
   });
 }

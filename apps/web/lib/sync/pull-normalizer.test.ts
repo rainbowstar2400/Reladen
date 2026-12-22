@@ -51,5 +51,18 @@ describe('normalizePulledRow', () => {
     expect(normalized.decidedAt).toBe('2026-03-14T01:00:00.000Z');
     expect(normalized.updatedAt).toBe('2026-03-14T01:00:00.000Z');
   });
-});
 
+  it('snake_case が正の項目には別名を足さない（ローカル更新後の push で古い値に戻さないため）', () => {
+    const pulled = normalizePulledRow('player_profiles', {
+      id: 'profile-1',
+      player_name: '_pending',
+      onboarding_completed: false,
+    });
+
+    expect({ ...pulled, player_name: 'シエル' }).toEqual({
+      id: 'profile-1',
+      player_name: 'シエル',
+      onboarding_completed: false,
+    });
+  });
+});

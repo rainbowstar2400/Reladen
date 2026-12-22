@@ -3,6 +3,7 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 
 const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
 
@@ -61,9 +62,8 @@ export async function callGptForSituation(input: SituationInput): Promise<string
 
   try {
     const res = await client.responses.create({
-      model: "gpt-5-mini",
-      temperature: 0.9,
-      max_output_tokens: 60,
+      ...AUX_MODEL_PARAMS,
+      max_output_tokens: 200,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },
         { role: "user", content: [{ type: "input_text", text: user }] },

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   removeChannel: vi.fn(),
   since: vi.fn(),
   bulkUpsert: vi.fn(),
+  bulkUpsertIfNewer: vi.fn(),
   listPendingByTable: vi.fn(),
   markSent: vi.fn(),
   markFailed: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock('@/lib/db-cloud/supabase', () => ({
 vi.mock('@/lib/db-local', () => ({
   since: mocks.since,
   bulkUpsert: mocks.bulkUpsert,
+  bulkUpsertIfNewer: mocks.bulkUpsertIfNewer,
 }));
 
 vi.mock('@/lib/sync/outbox', () => ({
@@ -319,7 +321,8 @@ describe('useSync', () => {
     expect(result.current.phase).toBe('online');
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4100);
+      // online イベントで遅延予約された同期（約4秒後）と、その後の最短間隔が明けるまで進める
+      await vi.advanceTimersByTimeAsync(8200);
     });
 
     fetchMock.mockRejectedValueOnce(new Error('network down'));
@@ -327,9 +330,55 @@ describe('useSync', () => {
       const syncResult = await result.current.sync();
       expect(syncResult).toEqual({ ok: true });
     });
+    expect(errorSpy).toHaveBeenCalled();
     expect(result.current.phase).toBe('online');
 
     errorSpy.mockRestore();
+  });
+
+  it('syncNow は実行中の同期を待ち、最短間隔内でも必ずもう一度送信する', async () => {
+    const { result } = renderHook(() => useSync(), { wrapper });
+    const deferred = createDeferred<Response>();
+    fetchMock.mockImplementationOnce(() => deferred.promise);
+
+    let running!: Promise<unknown>;
+    let awaited!: Promise<unknown>;
+    await act(async () => {
+      running = result.current.sync();
+      awaited = result.current.syncNow();
+      await flushMicrotasks();
+    });
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(TABLE_COUNT);
+
+    deferred.resolve(makeSyncResponse('/api/sync/player_profiles'));
+    await act(async () => {
+      await running;
+      await awaited;
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(TABLE_COUNT * 2);
+  });
+
+  it('最短間隔内の同期要求は捨てずに遅らせて実行する', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useSync(), { wrapper });
+    await act(async () => {
+      await result.current.sync();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(TABLE_COUNT);
+
+    act(() => {
+      window.dispatchEvent(new Event('reladen:request-sync'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(TABLE_COUNT);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+      await flushMicrotasks();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(TABLE_COUNT * 2);
   });
 
   it('1テーブルのみ失敗しても他テーブル同期が成功すれば online を維持する', async () => {

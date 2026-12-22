@@ -3,6 +3,7 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 import {
   buildThemePrompt,
   buildReplyPrompt,
@@ -43,8 +44,7 @@ export async function generateConsultTheme(
 
   try {
     const res = await client.responses.create({
-      model: "gpt-5-mini",
-      temperature: 0.85,
+      ...AUX_MODEL_PARAMS,
       max_output_tokens: 400,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },
@@ -94,8 +94,7 @@ export async function generateConsultReply(
 
   try {
     const res = await client.responses.create({
-      model: "gpt-5-mini",
-      temperature: 0.8,
+      ...AUX_MODEL_PARAMS,
       max_output_tokens: 200,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },
