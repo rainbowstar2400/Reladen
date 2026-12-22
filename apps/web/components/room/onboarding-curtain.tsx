@@ -184,7 +184,8 @@ export function OnboardingCurtain({ onComplete }: Props) {
 
   // --- レンダリング ---
 
-  if (!ready || profileLoading || waitingForCloud) {
+  // 登録済みなら幕が上がるだけなので、その間に選択画面を見せない
+  if (!ready || profileLoading || waitingForCloud || profile?.onboarding_completed) {
     return (
       <div className="flex h-full items-center justify-center">
         <p className="text-white/40 text-sm animate-pulse">読み込み中...</p>
