@@ -2,6 +2,11 @@
 
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { parseSystemLine } from '@/lib/utils/parse-system-line';
+import {
+  matchesReportFilters,
+  type ReportCategory,
+  type ReportCategoryFilter,
+} from '@/lib/reports/report-filter';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -45,7 +50,7 @@ type ReportItem = {
   id: string;
   at: string;
   text: string;
-  category: 'conversation' | 'consult' | 'other';
+  category: ReportCategory;
   chips: { kind: ChangeKind; label: string }[];
   a?: string;
   b?: string;
@@ -225,11 +230,13 @@ export function ReportContent() {
   const [date, setDate] = useState('');
   const [charA, setCharA] = useState<string>('');
   const [charB, setCharB] = useState<string>('');
+  const [category, setCategory] = useState<ReportCategoryFilter>('');
   const [kind, setKind] = useState<ChangeKindFilter>('');
   const resetFilters = () => {
     setDate('');
     setCharA('');
     setCharB('');
+    setCategory('');
     setKind('');
   };
 
@@ -534,24 +541,21 @@ export function ReportContent() {
 
   const filtered = useMemo(() => {
     const items = ALL
-      .filter((it) => (!date || it.at.startsWith(date)))
-      .filter((it) => (charA ? it.a === charA || it.b === charA : true))
-      .filter((it) => (charB ? it.a === charB || it.b === charB : true))
-      .filter((it) => (kind === '' ? true : it.chips?.some((chip) => chip.kind === kind)))
+      .filter((it) => matchesReportFilters(it, { date, charA, charB, category, changeKind: kind }))
       .sort((a, b) => (a.at < b.at ? 1 : -1));
     return items;
-  }, [ALL, date, charA, charB, kind]);
+  }, [ALL, date, charA, charB, category, kind]);
 
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     setLoading(true);
     const t = setTimeout(() => setLoading(false), 250);
     return () => clearTimeout(t);
-  }, [date, charA, charB, kind]);
+  }, [date, charA, charB, category, kind]);
 
   const pageSize = 10;
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [date, charA, charB, kind]);
+  useEffect(() => setPage(1), [date, charA, charB, category, kind]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const start = (page - 1) * pageSize;
   const pageItems = filtered.slice(start, start + pageSize);
@@ -666,6 +670,31 @@ export function ReportContent() {
                     {residentNameMap[c] ?? c}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-sm text-muted-foreground">種類：</span>
+            <Select
+              value={category || '__none__'}
+              onValueChange={(value) => setCategory((value === '__none__' ? '' : value) as ReportCategoryFilter)}
+            >
+            <SelectTrigger
+                className="w-[100px] !border-white/65 !bg-none !bg-white/34 !text-slate-700 !shadow-none hover:!bg-white/38"
+                style={{
+                  backgroundImage: 'none',
+                  backgroundColor: 'rgba(255,255,255,0.44)',
+                  border: '1px solid rgba(255,255,255,0.7)',
+                  boxShadow: '0 10px 18px rgba(6,18,32,0.16)',
+                  color: 'rgba(90,90,90,0.9)',
+                }}
+              >
+                <SelectValue placeholder="—" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">—</SelectItem>
+                <SelectItem value="conversation">会話</SelectItem>
+                <SelectItem value="consult">相談</SelectItem>
               </SelectContent>
             </Select>
           </div>
