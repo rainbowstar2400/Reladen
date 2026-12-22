@@ -68,7 +68,10 @@ export async function POST(
     const consultPayload = consultEvent.payload ?? {};
 
     // 既に回答済みチェック
-    if (consultPayload.selectedChoiceId) {
+    // 端末側の回答記録が同期で先に届くことがあるため、同じ選択で返答がまだ無いものは処理を続ける
+    const isAwaitingReply =
+      !consultPayload.reply && consultPayload.selectedChoiceId === selectedChoiceId;
+    if (consultPayload.selectedChoiceId && !isAwaitingReply) {
       return NextResponse.json({ error: "already_answered" }, { status: 409 });
     }
 
@@ -93,9 +96,9 @@ export async function POST(
 
     // 口調プリセット解決
     let speechSummary: string | null = null;
-    if (resident.speechPreset) {
+    if (resident.speech_preset) {
       const presets = (await listAny("presets")) as any[] | null;
-      const preset = presets?.find((p) => p.id === resident.speechPreset && !p.deleted);
+      const preset = presets?.find((p) => p.id === resident.speech_preset && !p.deleted);
       speechSummary = preset?.label ?? null;
     }
 
@@ -140,10 +143,9 @@ export async function POST(
     const trustAfter = Math.max(0, Math.min(100, Math.round(trustBefore + trustDelta)));
     const now = new Date().toISOString();
 
-    // resident.trustToPlayer を更新
+    // 信頼度を更新（DB の列は snake_case のみ）
     await putAny("residents", {
       ...resident,
-      trustToPlayer: trustAfter,
       trust_to_player: trustAfter,
       updated_at: now,
     });

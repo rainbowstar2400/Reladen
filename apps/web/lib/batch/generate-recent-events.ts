@@ -238,7 +238,12 @@ export async function generateRecentEventsIfStale(): Promise<number> {
     if (!receivers || receivers.length === 0) continue;
     const updatedSharedWith = [...ev.sharedWith, ...receivers];
     await putAny("recent_events", {
+      // upsert は必須列が欠けると失敗するため、変更しない列も渡す
       id: ev.id,
+      character_id: ev.characterId,
+      fact: ev.fact,
+      generated_at: ev.generatedAt,
+      deleted: false,
       shared_with: updatedSharedWith,
       updated_at: new Date().toISOString(),
     });

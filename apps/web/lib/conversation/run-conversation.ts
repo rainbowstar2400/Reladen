@@ -381,8 +381,9 @@ async function loadCharacterProfiles(
             const extracted = await extractSpeechProfile({ label, description, example });
             speechProfile = { label, description, ...extracted };
             // キャッシュ保存（非同期、失敗しても続行）
+            // upsert は必須列が欠けると失敗するため、既存の行ごと渡す
             putAny("presets", {
-              id: speechPresetId,
+              ...speechPreset,
               speech_profile_data: extracted,
             }).catch((err) => {
               console.warn("[loadCharacterProfiles] Failed to cache speech_profile_data.", err);

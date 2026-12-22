@@ -377,4 +377,39 @@ describe("POST /api/consults/[id]/answer", () => {
     expect(createdRelation?.a_id).toBe(targetId);
     expect(createdRelation?.b_id).toBe(residentId);
   });
+
+  it("residents には DB に存在する snake_case の列だけを書き込む", async () => {
+    const db = buildDb({
+      trigger: "confession", relationType: "friend",
+      residentFeelingLabel: "none", residentFeelingScore: 30,
+      targetFeelingLabel: "none", targetFeelingScore: 30,
+    });
+    db.residents = [
+      { id: RESIDENT_ID, name: "住人A", deleted: false, trust_to_player: 55, traits: { empathy: 3 } },
+      { id: TARGET_ID, name: "住人B", deleted: false, trust_to_player: 50, traits: {} },
+    ];
+    configureDb(db);
+
+    const res = await POST(makeRequest("positive"), { params: { id: CONSULT_ID } } as any);
+    expect(res.status).toBe(200);
+    const written = mocks.putKV.mock.calls.find(([table]) => table === "residents")?.[1];
+    expect(written).not.toHaveProperty("trustToPlayer");
+    expect(written.trust_to_player).toBeGreaterThan(55);
+  });
+
+  it("端末側の回答記録が先に同期されていても返答を生成し、返答済みなら 409 を返す", async () => {
+    const db = buildDb({
+      trigger: "confession", relationType: "friend",
+      residentFeelingLabel: "none", residentFeelingScore: 30,
+      targetFeelingLabel: "none", targetFeelingScore: 30,
+    });
+    const consult = db.events.find((e) => e.id === CONSULT_ID);
+    consult.payload.selectedChoiceId = "neutral";
+    configureDb(db);
+
+    const params = { params: { id: CONSULT_ID } } as any;
+    expect((await POST(makeRequest("positive"), params)).status).toBe(409);
+    expect((await POST(makeRequest("neutral"), params)).status).toBe(200);
+    expect((await POST(makeRequest("neutral"), params)).status).toBe(409);
+  });
 });
