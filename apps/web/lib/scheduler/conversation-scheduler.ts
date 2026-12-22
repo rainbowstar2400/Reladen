@@ -2,7 +2,8 @@
 // ------------------------------------------------------------
 // 住人同士の会話を “自動発火” させるクライアント側スケジューラ。
 // - マルチタブ重複を localStorage ロックで抑止（TTL 付き）
-// - ジッター付きインターバルで startConversation() を定期実行
+// - 次の予定時刻（ジッター付き）を localStorage に保存し、過ぎていれば 1 回だけ実行
+//   ページを閉じている間は実行せず、溜まった分をまとめて実行することもない
 // ------------------------------------------------------------
 
 import { listLocal } from "@/lib/db-local";
@@ -144,6 +145,13 @@ const DEFAULTS: Required<SchedulerOptions> = {
 const LOCK_KEY = "reladen:conv-scheduler:lock";
 const LOCK_TTL_MS = 60_000; // 1分で期限切れ扱い
 const LAST_RUN_KEY = "reladen:conv-scheduler:last-run";
+const NEXT_RUN_KEY = "reladen:conv-scheduler:next-run";
+/** 起動直後は同期で住人が揃うのを待つ */
+const STARTUP_DELAY_MS = 10_000;
+/** 予定時刻の確認間隔。端末のスリープやタブ停止から戻ったときも、長くてこの時間で気付ける */
+const CHECK_INTERVAL_MS = 30_000;
+/** 睡眠中などで会話を始められなかったとき（API は呼んでいない）に再判定するまでの時間 */
+const SKIP_RETRY_MS = 60_000;
 
 function nowTs() {
   return Date.now();
@@ -189,6 +197,22 @@ function writeLastRun(ts: number) {
     // ignore
   }
 }
+/** 次に会話を始める予定時刻。保存しておくことで、再読み込みしても待ち直しにならない */
+function readNextRun(): number | null {
+  try {
+    const ts = Number(localStorage.getItem(NEXT_RUN_KEY) ?? NaN);
+    return Number.isFinite(ts) ? ts : null;
+  } catch {
+    return null;
+  }
+}
+function writeNextRun(ts: number) {
+  try {
+    localStorage.setItem(NEXT_RUN_KEY, String(ts));
+  } catch {
+    // ignore
+  }
+}
 function tryAcquireLock(): boolean {
   const ts = readLock();
   const t = nowTs();
@@ -211,8 +235,9 @@ function hasRecentConversationRun(baseIntervalMs: number): boolean {
   if (!last) return false;
   return nowTs() - last < minRunGapMs(baseIntervalMs);
 }
-function markConversationRun() {
+function markConversationRun(baseIntervalMs: number) {
   writeLastRun(nowTs());
+  writeNextRun(nowTs() + jitter(baseIntervalMs));
 }
 
 // --- 実行対象の選定 ---------
@@ -420,7 +445,7 @@ export async function triggerConversationNow(
       await callConversationApi({ participants: target.participants });
     }
 
-    markConversationRun();
+    markConversationRun(baseIntervalMs);
     if (!force) refreshLock();
     // 生成結果（会話・通知・好感度）を取り込み、画面に反映させる
     window.dispatchEvent?.(new Event("reladen:request-sync"));
@@ -445,6 +470,17 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
 
   let timer: number | null = null;
   let stopped = false;
+  let running = false;
+
+  /** 予定時刻を返す。未設定や、時計のずれなどで先すぎる値なら決め直す */
+  const resolveNextRun = (): number => {
+    const saved = readNextRun();
+    const now = nowTs();
+    if (saved !== null && saved <= now + Math.max(10_000, O.baseIntervalMs * 1.2)) return saved;
+    const next = now + jitter(O.baseIntervalMs);
+    writeNextRun(next);
+    return next;
+  };
 
   const tick = async () => {
     try {
@@ -455,6 +491,8 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
         return;
       }
       */
+      // 先に次の予定を入れる。生成中の再読み込みや別タブで二重に始めないため
+      writeNextRun(nowTs() + jitter(O.baseIntervalMs));
       const result = await triggerConversationNow({ baseIntervalMs: O.baseIntervalMs });
       if (result.status === "started") {
         console.log(
@@ -463,6 +501,17 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
           `participants=[${result.participants.join(", ")}]`,
         );
         return;
+      }
+
+      if (result.reason === "recently_ran") {
+        writeNextRun((readLastRun() ?? nowTs()) + minRunGapMs(O.baseIntervalMs));
+      } else if (
+        result.reason === "not_enough_awake"
+        || result.reason === "participant_sleeping"
+        || result.reason === "relation_none"
+      ) {
+        // no_target は API 失敗後にも返るため含めない（短い間隔で生成を繰り返さないため）
+        writeNextRun(nowTs() + SKIP_RETRY_MS);
       }
 
       switch (result.reason) {
@@ -503,39 +552,42 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
         console.warn(
           "[Scheduler] Disabled: Conversations API returned unauthenticated. Please re-login.",
         );
+        writeNextRun(nowTs()); // 再ログイン後すぐに始められるよう予定を戻す
         stopped = true; // 以後 scheduleNext は何もしないように
         return;
       }
 
       console.warn("[Scheduler] Failed to run conversation:", e);
+    }
+  };
+
+  const check = async () => {
+    if (stopped || running) return;
+    running = true;
+    try {
+      if (nowTs() >= resolveNextRun()) await tick();
     } finally {
+      running = false;
       scheduleNext();
     }
-
   };
-  const scheduleNext = () => {
+
+  const scheduleNext = (minDelayMs = 1_000) => {
     if (stopped) return;
-    if (timer !== null) {
-      window.clearTimeout(timer);
-      timer = null;
-    }
-    const ms = jitter(O.baseIntervalMs);
+    if (timer !== null) window.clearTimeout(timer);
+    const remaining = resolveNextRun() - nowTs();
     timer = window.setTimeout(() => {
       timer = null;
-      void tick();
-    }, ms);
+      void check();
+    }, Math.max(minDelayMs, Math.min(CHECK_INTERVAL_MS, remaining)));
   };
 
   // 初回起動
-  scheduleNext();
+  scheduleNext(STARTUP_DELAY_MS);
 
-  // visibility 変化時のハンドラ（将来の拡張用に残す）
-  // 注: 以前は refreshLock() を呼んでいたが、tryAcquireLock() がタブを
-  // 区別できないため、自タブの visibility ハンドラが書いたロックを
-  // 「他タブが保持中」と誤認して無言スキップする self-locking バグがあった。
-  // マルチタブ重複防止は hasRecentConversationRun() が担っている。
+  // 裏に回っていたタブが表示されたら、すぐに予定時刻を確認する
   const onVis = () => {
-    // no-op: refreshLock() を削除（self-locking 防止）
+    if (!document.hidden && !running) scheduleNext();
   };
   document.addEventListener("visibilitychange", onVis);
 

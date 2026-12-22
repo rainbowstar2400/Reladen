@@ -163,6 +163,100 @@ describe("conversation scheduler", () => {
     s2.stop();
   });
 
+  it("再読み込みしても待ち時間が最初からにならない", async () => {
+    const first = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(600_000);
+    first.stop();
+
+    const second = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    second.stop();
+  });
+
+  it("閉じている間に予定時刻を何回分過ぎても、開いたときに始めるのは1回だけ", async () => {
+    startConversationScheduler({ baseIntervalMs: 900_000 }).stop();
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+
+    const scheduler = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
+  it("タブ停止でタイマーが進まなくても、復帰後すぐに始める", async () => {
+    const scheduler = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.setSystemTime(Date.now() + 20 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
+  it("生成中に再読み込みしても二重に始めない", async () => {
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const first = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(721_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    first.stop();
+
+    const second = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    second.stop();
+  });
+
+  it("睡眠中で見送ったときは次の周期を待たず、起きたら始める", async () => {
+    mocks.selectConversationCandidates.mockReturnValue([]);
+    const scheduler = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(721_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    mocks.selectConversationCandidates.mockImplementation(
+      (_now: Date, residents: Array<{ id: string }>) => residents,
+    );
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
+  it("生成に失敗したときは間を空け、連続で呼び出さない", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock.mockResolvedValue(createFetchResponse({ ok: false, status: 500, body: { error: "x" } }));
+    const scheduler = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(721_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(700_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
+  it("API を呼んだ末に相手が見つからなかったときも、間を空ける", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.listLocal.mockImplementation(async (table: string) => {
+      if (table === "residents") return [{ id: "resident_A" }, { id: "resident_B" }];
+      if (table === "topic_threads") {
+        return [{ id: "t1", participants: ["resident_A", "resident_B"], status: "ongoing" }];
+      }
+      return [];
+    });
+    fetchMock.mockResolvedValue(
+      createFetchResponse({ ok: false, status: 404, body: { error: "thread_not_found" } }),
+    );
+    const scheduler = startConversationScheduler({ baseIntervalMs: 900_000 });
+    await vi.advanceTimersByTimeAsync(721_000);
+    const calls = fetchMock.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(700_000);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    scheduler.stop();
+  });
+
   it("手動発火(force)は最短間隔内でも会話生成を実行できる", async () => {
     const now = Date.now();
     (globalThis as any).localStorage.setItem("reladen:conv-scheduler:last-run", String(now));

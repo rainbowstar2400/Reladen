@@ -1,4 +1,5 @@
 import type { WeatherKind, Resident } from '@repo/shared/types';
+import { getJstParts } from '@repo/shared/logic/jst';
 
 export type WeatherCommentInput = {
   resident: Resident;
@@ -8,7 +9,7 @@ export type WeatherCommentInput = {
 
 export function buildWeatherCommentPrompt(input: WeatherCommentInput): { system: string; user: string } {
   const { resident, weatherKind, now } = input;
-  const hour = now.getHours();
+  const { hour } = getJstParts(now);
   const timeLabel =
     hour < 5 ? '深夜' :
     hour < 10 ? '朝' :

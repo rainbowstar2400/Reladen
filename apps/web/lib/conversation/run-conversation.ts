@@ -35,6 +35,7 @@ import { shouldGenerateNickname, type NicknameGenerationInput, type NicknameTend
 import { DEFAULT_FEELING_SCORE } from "@repo/shared/types";
 import type { PromptInput, CharacterProfile } from "@repo/shared/gpt/prompts/conversation-prompt";
 import { newId } from "@/lib/newId";
+import { getJstParts } from "@repo/shared/logic/jst";
 import {
   KvUnauthenticatedError,
   getKV as getAny,
@@ -1224,7 +1225,8 @@ export async function runConversationFromApi(
   // 4) 環境決定
   const environment = determineEnvironment();
   const now = new Date();
-  const gameDate = `${now.getMonth() + 1}月${now.getDate()}日`;
+  const jst = getJstParts(now);
+  const gameDate = `${jst.month}月${jst.day}日`;
 
   // 5) 会話履歴読み込み（previousMemory + recentTopics + recentSituations）
   const { previousMemory, recentTopics, recentSituations } = await loadConversationHistory(participants);
@@ -1317,7 +1319,7 @@ export async function runConversationFromApi(
       [participants[0]]: eventsA,
       [participants[1]]: eventsB,
     },
-    currentDate: now.toISOString().slice(0, 10),
+    currentDate: `${jst.year}-${String(jst.month).padStart(2, "0")}-${String(jst.day).padStart(2, "0")}`,
     situation,
     nicknames: nicknameInfo,
     threadStatus,
