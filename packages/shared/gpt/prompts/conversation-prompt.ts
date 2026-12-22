@@ -2,6 +2,7 @@
 // 会話生成プロンプトビルダー
 // 「コードが"何を"、LLMが"どう言うか"」の原則に基づく
 
+import type { ConsultEcho } from "@repo/shared/logic/consult-echo";
 import type {
   SpeechProfile,
   ConversationStructure,
@@ -65,6 +66,8 @@ export type PromptInput = {
   conversationType?: 'normal' | 'promise_generation' | 'promise_fulfillment';
   /** ニックネーム情報（D-3） */
   nicknames?: NicknameInfo;
+  /** プレイヤーが答えた相談。その後の様子としてこの会話に反映する */
+  consultEcho?: ConsultEcho | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -381,6 +384,27 @@ export function buildUserPrompt(input: PromptInput): string {
   if (input.recentSnippets.length > 0) {
     const snippetLines = input.recentSnippets.map((s) => `- ${s.text}`);
     sections.push(`【直近の共有スニペット】\n${snippetLines.join("\n")}`);
+  }
+
+  // ====================================================================
+  // 【相談のその後】（あれば）
+  // ====================================================================
+  if (input.consultEcho) {
+    const echo = input.consultEcho;
+    const [resident, partner] = echo.residentId === charB.id ? [charB, charA] : [charA, charB];
+    const echoLines = [
+      `${resident.name}は最近、住まいの管理人にこう相談した: ${echo.content}`,
+      `管理人の答え: ${echo.advice}`,
+    ];
+    if (echo.reply) echoLines.push(`それを聞いた${resident.name}の返事: ${echo.reply}`);
+    echoLines.push(
+      `この会話では、${resident.name}が答えを受けてどうしているかが伝わるようにすること:`,
+      "- 試してみたこと、気持ちの変化、まだ迷っていることなど、その後の様子を具体的に1つ描く。うまくいったことにしなくてよい",
+      `- ${partner.name}は相談のことを知らない。相談の文面をそのまま読み上げず、自分の言葉で話す`,
+      `- 悩みが${partner.name}本人や、${partner.name}との関係のことだと読めるときは、相談したことも悩みも口に出さない。答えの影響を、話しかけ方や振る舞いだけで表す`,
+      "- 会話全体を悩み相談にしない。日常の会話の中に自然に混ぜる",
+    );
+    sections.push(`【相談のその後】\n${echoLines.join("\n")}`);
   }
 
   // ====================================================================

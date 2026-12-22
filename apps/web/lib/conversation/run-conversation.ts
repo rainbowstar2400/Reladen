@@ -24,6 +24,7 @@ import {
   type TopicSelectionInput,
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
+import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
 import { buildConversationStructure, determineInitiator, type StructureInput } from "@repo/shared/logic/conversation-structure";
 import { shouldGeneratePromise, determineConversationType, type ConversationType } from "@repo/shared/logic/promise";
 import { checkRelationTransition, computeImpressionOnTransition, type TransitionResult } from "@repo/shared/logic/relation-transition";
@@ -93,6 +94,8 @@ export type RunConversationArgs = {
   nicknames?: { aCallsB?: string | null; bCallsA?: string | null };
   /** threadId 起動時の topic_threads.status（ongoing なら約束履行会話を強制） */
   threadStatus?: "ongoing" | "done" | null;
+  /** プレイヤーが答えた相談（あれば、その後の様子を会話に反映する） */
+  consultEcho?: ConsultEcho | null;
 };
 
 export type RunCharacterProfile = {
@@ -116,6 +119,8 @@ export type RunConversationResult = {
   violations: string[];
   /** 約束フラグ（trueなら約束生成会話） */
   promiseFlag: boolean;
+  /** この会話に反映した相談 */
+  consultEchoId: string | null;
   debug: {
     topicCandidates: Array<{ source: string; label: string; score: number }>;
     selectedTopic: { source: string; label: string };
@@ -617,15 +622,18 @@ async function loadConversationHistory(
   previousMemory: ConversationMemory | null;
   recentTopics: string[];
   recentSituations: string[];
+  consultEcho: ConsultEcho | null;
 }> {
   let allEvents: Array<Record<string, any>> | null = null;
   try {
     allEvents = (await listActiveAny("events")) as unknown as Array<Record<string, any>> | null;
   } catch (error) {
     console.warn("[loadConversationHistory] Failed to load events.", error);
-    return { previousMemory: null, recentTopics: [], recentSituations: [] };
+    return { previousMemory: null, recentTopics: [], recentSituations: [], consultEcho: null };
   }
-  if (!Array.isArray(allEvents)) return { previousMemory: null, recentTopics: [], recentSituations: [] };
+  if (!Array.isArray(allEvents)) {
+    return { previousMemory: null, recentTopics: [], recentSituations: [], consultEcho: null };
+  }
 
   const [a, b] = participants;
   const pairConvEvents = allEvents
@@ -666,7 +674,9 @@ async function loadConversationHistory(
     }
   }
 
-  return { previousMemory, recentTopics, recentSituations };
+  const consultEcho = pickConsultEcho({ events: allEvents, participants, nowMs: Date.now() });
+
+  return { previousMemory, recentTopics, recentSituations, consultEcho };
 }
 
 // ---------------------------------------------------------------------------
@@ -837,11 +847,20 @@ export async function runConversation(
     currentDate: args.currentDate,
   };
 
-  const { selected: topic, candidates: topicCandidates } = selectTopic(
+  const { selected: selectedTopic, candidates: topicCandidates } = selectTopic(
     topicInput,
     seedInitiator,
     seedResponder,
   );
+
+  // 相談のその後は、相談した本人から話し始める。約束や前回の続きがあるときはそちらを優先する
+  const consultEcho = args.threadStatus !== "ongoing" && selectedTopic.source !== "continuation"
+    ? args.consultEcho ?? null
+    : null;
+  const topic: SelectedTopic = consultEcho
+    ? { source: "self_experience", label: "最近の自分の様子", detail: "【相談のその後】を参照" }
+    : selectedTopic;
+  const initiatorId = consultEcho?.residentId ?? seedInitiator.id;
 
   // --- 2. 会話構造決定 ---
   const structureInput: StructureInput = {
@@ -849,7 +868,7 @@ export async function runConversation(
     characterB: ctxB,
     relation: args.relation,
     topic,
-    initiatorOverrideId: seedInitiator.id,
+    initiatorOverrideId: initiatorId,
   };
   const structure = buildConversationStructure(structureInput);
 
@@ -887,6 +906,7 @@ export async function runConversation(
     situation: args.situation,
     conversationType,
     nicknames: args.nicknames,
+    consultEcho,
   };
 
   // 一人称マップ
@@ -906,6 +926,7 @@ export async function runConversation(
     retried: gptResult.retried,
     violations: gptResult.violations,
     promiseFlag,
+    consultEchoId: consultEcho?.consultId ?? null,
     debug: {
       topicCandidates: topicCandidates.map((c) => ({
         source: c.source,
@@ -1241,7 +1262,8 @@ export async function runConversationFromApi(
   const gameDate = `${jst.month}月${jst.day}日`;
 
   // 5) 会話履歴読み込み（previousMemory + recentTopics + recentSituations）
-  const { previousMemory, recentTopics, recentSituations } = await loadConversationHistory(participants);
+  const { previousMemory, recentTopics, recentSituations, consultEcho } =
+    await loadConversationHistory(participants);
 
   // 6) バッチ生成（スニペット + 最近の出来事）
   try {
@@ -1335,6 +1357,7 @@ export async function runConversationFromApi(
     situation,
     nicknames: nicknameInfo,
     threadStatus,
+    consultEcho,
   });
 
   // 10) 評価
@@ -1388,6 +1411,7 @@ export async function runConversationFromApi(
     gptOut: result.output,
     evalResult,
     situation,
+    consultEchoId: result.consultEchoId,
   });
 
   // 12) 関係遷移チェック（会話評価後・永続化後）

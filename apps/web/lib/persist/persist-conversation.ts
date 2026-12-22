@@ -249,8 +249,10 @@ export async function persistConversation(params: {
   gptOut: ConversationOutput;
   evalResult: EvaluationResult;
   situation?: string;
+  /** この会話に反映した相談。同じ相談を繰り返し持ち出さないために記録する */
+  consultEchoId?: string | null;
 }) {
-  const { gptOut, evalResult, situation } = params;
+  const { gptOut, evalResult, situation, consultEchoId } = params;
   const now = new Date().toISOString();
 
   // 1) events へ保存
@@ -266,6 +268,7 @@ export async function persistConversation(params: {
       deltas: evalResult.deltas,      // impression はラベル型でOK（数値ではない）
       systemLine: evalResult.systemLine,
       situation,
+      ...(consultEchoId ? { consultEchoId } : {}),
     },
   } as any);
 

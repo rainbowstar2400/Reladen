@@ -155,6 +155,7 @@ function baseResidents() {
 
 describe("run-conversation", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
 
     mocks.newId.mockReturnValue(THREAD_ID);
@@ -421,6 +422,35 @@ describe("run-conversation", () => {
     });
   });
 
+  it("回答済みの相談を会話に反映し、相談した本人から話し始め、反映したことを記録する", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const CONSULT_ID = "77777777-7777-4777-8777-777777777777";
+    const fallbackListKV = mocks.listKV.getMockImplementation();
+    mocks.listKV.mockImplementation(async (table: string) => {
+      if (table !== "events") return fallbackListKV ? fallbackListKV(table) : [];
+      return [{
+        id: CONSULT_ID,
+        kind: "consult",
+        deleted: false,
+        payload: {
+          residentId: B_ID,
+          content: "迷っています。",
+          choices: [{ id: "c1", label: "小さなことから" }],
+          selectedChoiceId: "c1",
+          answeredAt: new Date().toISOString(),
+        },
+      }];
+    });
+
+    await runConversationFromApi({ participants: [A_ID, B_ID] });
+
+    const [promptInput, structure] = mocks.callGptForConversation.mock.calls[0];
+    expect(promptInput.consultEcho).toMatchObject({ consultId: CONSULT_ID, advice: "小さなことから" });
+    expect(promptInput.topic.source).toBe("self_experience");
+    expect(structure.initiatorId).toBe(B_ID);
+    expect(mocks.persistConversation).toHaveBeenCalledWith(expect.objectContaining({ consultEchoId: CONSULT_ID }));
+  });
+
   it("職業はプリセット ID ではなく職業名で AI に渡す", async () => {
     const BAKER_ID = "99999999-9999-4999-8999-999999999999";
     const MISSING_ID = "88888888-8888-4888-8888-888888888888";
@@ -507,6 +537,7 @@ describe("run-conversation", () => {
   });
 
   it("runConversation は place なし環境でも話題選定の主導者を構造決定へ引き継ぐ", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99); // 主導者の抽選を固定
     const result = await runConversation({
       participants: [A_ID, B_ID],
       characters: {
@@ -546,6 +577,7 @@ describe("run-conversation", () => {
   });
 
   it("約束抽選は主導者がAのとき feelingAtoB.score を使う", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0); // 主導者の抽選を固定
     await runConversation({
       participants: [A_ID, B_ID],
       characters: {
@@ -579,6 +611,7 @@ describe("run-conversation", () => {
   });
 
   it("約束抽選は主導者がBのとき feelingBtoA.score を使う", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99); // 主導者の抽選を固定
     await runConversation({
       participants: [A_ID, B_ID],
       characters: {
