@@ -98,9 +98,14 @@ export async function resolveVisibleNotifications(
   );
 }
 
+/** DB を読むだけで AI は呼ばない。タブが裏にある間は React Query が止める */
+const NOTIFICATION_POLL_INTERVAL_MS = 30_000;
+
 export function useNotifications() {
   return useQuery({
     queryKey: ['notifications'],
+    // 生成中の再読み込みなどで完了を受け取れなかった会話・相談も、画面を開いていれば表示する
+    refetchInterval: NOTIFICATION_POLL_INTERVAL_MS,
     queryFn: async () => {
       // 1) まずローカルを即時返す
       const localAll = (await listLocal('notifications')) as NotificationRecord[];
@@ -114,6 +119,11 @@ export function useNotifications() {
           const remote = await remoteFetchRecentNotifications(50);
           if (remote?.length) {
             await bulkUpsert('notifications', remote as any);
+            const knownIds = new Set(localAll.map((n) => n.id));
+            if (remote.some((n) => !knownIds.has(n.id))) {
+              // 新しい出来事の本文や好感度も取り込む
+              window.dispatchEvent(new Event('reladen:request-sync'));
+            }
             const after = (await listLocal('notifications')) as NotificationRecord[];
             const afterFiltered = after.filter((n) => n.status !== 'archived');
             current = sortNotifications(afterFiltered);

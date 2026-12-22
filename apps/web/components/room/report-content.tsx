@@ -150,6 +150,7 @@ function normalizeToConsultDetail(apiData: any, id: string): ConsultDetail {
     prompt,
     choices,
     replyByChoice,
+    reply: p?.reply ?? null,
     systemAfter,
     selectedChoiceId,
   };
@@ -314,7 +315,7 @@ export function ReportContent() {
           }
         }
         if (ev.kind === 'consult') {
-          const trustDelta = Number((ev as any)?.payload?.trustDeltaApplied ?? 0);
+          const trustDelta = Number((ev as any)?.payload?.trustDelta ?? (ev as any)?.payload?.trustDeltaApplied ?? 0);
           if (trustDelta > 0) chips.push({ kind: '信頼度', label: '：↑' });
           if (trustDelta < 0) chips.push({ kind: '信頼度', label: '：↓' });
         }
