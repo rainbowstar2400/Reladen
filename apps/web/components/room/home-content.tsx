@@ -30,6 +30,7 @@ import {
 import { usePlayerProfile } from '@/lib/data/player-profile';
 import { useAuth } from '@/lib/auth/use-auth';
 import { fontJp } from '@/styles/fonts';
+import { parseSystemLine } from '@/lib/utils/parse-system-line';
 
 const LogDetailPanelContent = dynamic(
   () => import('@/components/logs/log-detail-panel').then((m) => m.LogDetailPanelContent),
@@ -118,9 +119,7 @@ export function HomeContent() {
   const [activePeekResidentId, setActivePeekResidentId] = useState<string | null>(null);
   const [logDetail, setLogDetail] = useState<LogDetail | null>(null);
   const [consultDetail, setConsultDetail] = useState<ConsultDetail | null>(null);
-  const [peekInteraction, setPeekInteraction] = useState<{ partnerName: string; kind: string } | null>(
-    null
-  );
+  const [peekInteraction, setPeekInteraction] = useState<string | null>(null);
   const [peekResultByResidentId, setPeekResultByResidentId] = useState<Record<string, PeekCacheEntry>>({});
   const [peekLoading, setPeekLoading] = useState(false);
   const [sortKey, setSortKey] = useState<'name' | 'trust'>('name');
@@ -313,46 +312,6 @@ export function HomeContent() {
     return { date, weekday, time };
   }
 
-  function translateImpressionLabel(label: string) {
-    const dictionary: Record<string, string> = {
-      dislike: '苦手',
-      maybe_dislike: '嫌いかも',
-      awkward: '気まずい',
-      none: 'なし',
-      curious: '気になる',
-      maybe_like: '好きかも',
-      like: '好き',
-    };
-    return dictionary[label] ?? label;
-  }
-
-  function parseSystemLine(rawLine: string, nameMap: Record<string, string>): string[] {
-    if (!rawLine) return [];
-    const replaced = replaceResidentIds(rawLine, nameMap);
-    if (!replaced.startsWith('SYSTEM: ')) return [replaced];
-    const body = replaced.replace(/^SYSTEM:\s*/, '');
-    const segments = body.split(' / ').map((segment) => segment.trim()).filter(Boolean);
-    const messages: string[] = [];
-    segments.forEach((segment) => {
-      const favorMatch = segment.match(/^(.*?)→(.*?)\s*好感度:\s*(↑|↓)/);
-      if (favorMatch) {
-        const [, from, to, direction] = favorMatch;
-        const change = direction === '↑' ? '上昇しました。' : '下降しました。';
-        messages.push(`${from}から${to}への好感度が${change}`);
-        return;
-      }
-      const impressionMatch = segment.match(/^(.*?)→(.*?)\s*印象:\s*([^→]+)→(.+)$/);
-      if (impressionMatch) {
-        const [, from, to, next] = impressionMatch;
-        const translated = translateImpressionLabel(next.trim());
-        messages.push(`${from}から${to}への印象が「${translated}」に変化しました。`);
-        return;
-      }
-      messages.push(segment);
-    });
-    return messages;
-  }
-
   function isEventLogStrict(x: unknown): x is EventLogStrict {
     const e = x as EventLogStrict | undefined;
     return !!e && typeof e === 'object' && 'kind' in e && 'payload' in e;
@@ -444,22 +403,6 @@ export function HomeContent() {
         text: replaceResidentIds(ln.text, residentNameMap),
       }));
       const system = p.systemLine ? parseSystemLine(p.systemLine, residentNameMap) : [];
-      const fallbackMessages: string[] = [];
-      const deltas = (p as any)?.deltas ?? {};
-      const pickImpression = (entry: any) => {
-        const st = entry?.impressionState;
-        if (st?.special === 'awkward') return 'awkward';
-        if (st?.base) return String(st.base);
-        if (entry?.impression != null) return String(entry.impression);
-        return null;
-      };
-      const impAB = pickImpression(deltas.aToB ?? {});
-      const impBA = pickImpression(deltas.bToA ?? {});
-      if (impAB) fallbackMessages.push(`${participantNames[0]} から ${participantNames[1]} への印象が ${translateImpressionLabel(impAB)}に変化した。`);
-      if (impBA) fallbackMessages.push(`${participantNames[1]} から ${participantNames[0]} への印象が ${translateImpressionLabel(impBA)}に変化した。`);
-      const systemMessages = (system.length ? system : fallbackMessages).map((line) =>
-        replaceResidentIds(line, residentNameMap)
-      );
       setLogDetail({
         id: (ev as any).id,
         title,
@@ -467,7 +410,7 @@ export function HomeContent() {
         weekday,
         time,
         lines,
-        system: systemMessages,
+        system,
       });
     })();
     return () => {
@@ -542,9 +485,13 @@ export function HomeContent() {
         const p = (found as any)?.payload;
         const participants = Array.isArray(p?.participants) ? p.participants : [];
         const otherId = participants.find((id: string) => id !== activePeekResidentId);
-        const partnerName = otherId ? residentNameMap[otherId] ?? otherId : '—';
-        const kindLabel = found.kind === 'conversation' ? '会話' : '相談';
-        if (alive) setPeekInteraction({ partnerName, kind: kindLabel });
+        // 相談はプレイヤー宛てで、相手の住人がいない
+        const summary = found.kind === 'consult'
+          ? 'あなたに相談した'
+          : otherId
+            ? `${residentNameMap[otherId] ?? otherId}と会話した`
+            : null;
+        if (alive) setPeekInteraction(summary);
       } catch {
         if (alive) setPeekInteraction(null);
       }
@@ -1105,7 +1052,7 @@ export function HomeContent() {
                     </div>
                     {peekInteraction && (
                       <div className="text-sm text-slate-500">
-                        最近：{peekInteraction.partnerName}と{peekInteraction.kind}した
+                        最近：{peekInteraction}
                       </div>
                     )}
                     {peekLoading ? (

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   generateWeatherComment: vi.fn(),
   getUserOrThrow: vi.fn(),
+  getKV: vi.fn(),
 }));
 
 vi.mock('@/lib/weather/generate-weather-comment', () => ({
@@ -12,6 +13,8 @@ vi.mock('@/lib/weather/generate-weather-comment', () => ({
 vi.mock('@/lib/supabase/get-user', () => ({
   getUserOrThrow: mocks.getUserOrThrow,
 }));
+
+vi.mock('@/lib/db/kv-server', () => ({ getKV: mocks.getKV }));
 
 import { POST } from '@/app/api/weather/comment/route';
 
@@ -78,5 +81,26 @@ describe('POST /api/weather/comment', () => {
     expect(res.status).toBe(200);
     expect(data).toEqual({ text: '今日は気持ちいい天気だね。' });
     expect(mocks.generateWeatherComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('口調と一人称を、プリセット ID ではなく名前で渡す', async () => {
+    const SPEECH_ID = '22222222-2222-4222-8222-222222222222';
+    const PERSON_ID = '33333333-3333-4333-8333-333333333333';
+    mocks.getKV.mockImplementation(async (_table: string, id: string) => (
+      id === SPEECH_ID ? { label: '優しい敬語' } : null
+    ));
+    mocks.generateWeatherComment.mockResolvedValue('雨の音が落ち着きますね。');
+
+    await POST(
+      makeRequest({
+        resident: { id: 'resident-1', name: 'A', speechPreset: SPEECH_ID, firstPerson: PERSON_ID },
+        weatherKind: 'rain',
+        now: '2026-03-20T00:00:00.000Z',
+      }),
+    );
+
+    const { resident } = mocks.generateWeatherComment.mock.calls[0][0];
+    expect(resident.speechPreset).toBe('優しい敬語');
+    expect(resident.firstPerson).toBeUndefined();
   });
 });
