@@ -2,7 +2,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseClient } from '@/lib/db-cloud/supabase';
-import { bulkUpsert, since } from '@/lib/db-local';
+import { bulkUpsert, bulkUpsertIfNewer, since } from '@/lib/db-local';
 import { SyncPayload, syncPayloadSchema } from '@/types';
 import { normalizePulledRow } from '@/lib/sync/pull-normalizer';
 import { applyPushAck } from '@/lib/sync/push-ack';
@@ -85,6 +85,13 @@ async function fetchDiff(
   return syncPayloadSchema.parse(json);
 }
 
+/** 同期サイクル完了を画面側へ知らせるイベント（IndexedDB を読むクエリの再取得に使う） */
+export const SYNCED_EVENT = 'reladen:synced';
+
+function notifySynced() {
+  window.dispatchEvent(new Event(SYNCED_EVENT));
+}
+
 type SyncResult =
   | { ok: true }
   | { ok: false; reason: 'offline' }
@@ -118,9 +125,11 @@ function useSyncInternal() {
   const lastRunRef = useRef(0);
   const MIN_INTERVAL_MS = 4000;
   const debounceTimerRef = useRef<number | null>(null);
+  const syncAllRef = useRef<() => Promise<SyncResult>>(async () => ({ ok: true }));
 
-  const syncAll = useCallback(async (): Promise<SyncResult> => {
+  const runSync = useCallback(async (): Promise<SyncResult> => {
     if (!syncEnabledRef.current) {
+      notifySynced();
       setPhase('online');
       return { ok: true };
     }
@@ -196,7 +205,12 @@ function useSyncInternal() {
           normalizePulledRow(table, c.data as Record<string, any>),
         );
         if (cloudChanges.length > 0) {
-          await bulkUpsert(table, cloudChanges as any);
+          if (table === 'consult_answers') {
+            // first-write-wins: 更新時刻に関わらずクラウドの回答が正
+            await bulkUpsert(table, cloudChanges as any);
+          } else {
+            await bulkUpsertIfNewer(table, cloudChanges as any);
+          }
         }
         await applyPushAck({
           merged,
@@ -264,6 +278,7 @@ function useSyncInternal() {
       setLastSyncedAt(new Date().toISOString());
       setPhase('online');
       retryCountRef.current = 0;
+      notifySynced();
       return { ok: true };
     } catch (err: any) {
       if (err?.nonRetryable === true) {
@@ -290,7 +305,7 @@ function useSyncInternal() {
 
           retryCountRef.current += 1;
           window.setTimeout(() => {
-            void syncAll();
+            void syncAllRef.current();
           }, delay);
         } else {
           setError('Auth session timed out.');
@@ -314,7 +329,7 @@ function useSyncInternal() {
 
         retryCountRef.current += 1;
         window.setTimeout(() => {
-          void syncAll();
+          void syncAllRef.current();
         }, delay);
       } else {
         retryCountRef.current = 0;
@@ -326,15 +341,43 @@ function useSyncInternal() {
     }
   }, []);
 
-  const syncAllRef = useRef(syncAll);
+  const inFlightRef = useRef<Promise<SyncResult> | null>(null);
+  const syncAll = useCallback((): Promise<SyncResult> => {
+    if (inFlightRef.current) return Promise.resolve({ ok: true });
+    const current = runSync().finally(() => {
+      inFlightRef.current = null;
+    });
+    inFlightRef.current = current;
+    return current;
+  }, [runSync]);
   syncAllRef.current = syncAll;
+
+  /**
+   * 呼び出し時点までのローカル変更を送り終えるまで待つ。
+   * sync() は実行中・直後だと何もせず返るため、サーバー側のデータを前提に
+   * API を呼ぶ処理（会話開始など）の前にはこちらを使う。
+   */
+  const syncNow = useCallback(async (): Promise<SyncResult> => {
+    while (inFlightRef.current) await inFlightRef.current;
+    lastRunRef.current = 0;
+    return syncAllRef.current();
+  }, []);
 
   const requestDebouncedSync = useCallback(() => {
     if (debounceTimerRef.current != null) return;
-    debounceTimerRef.current = window.setTimeout(() => {
-      debounceTimerRef.current = null;
-      void syncAllRef.current();
-    }, 1000);
+    // 最短間隔の制限に当たる要求は捨てず、制限が明けるまで遅らせる
+    const schedule = () => {
+      const delay = Math.max(1000, lastRunRef.current + MIN_INTERVAL_MS - Date.now());
+      debounceTimerRef.current = window.setTimeout(() => {
+        if (inFlightRef.current || Date.now() - lastRunRef.current < MIN_INTERVAL_MS) {
+          schedule();
+          return;
+        }
+        debounceTimerRef.current = null;
+        void syncAllRef.current();
+      }, delay);
+    };
+    schedule();
   }, []);
 
   useEffect(() => {
@@ -413,9 +456,10 @@ function useSyncInternal() {
       lastSyncedAt,
       tableCursors,
       sync: syncAll,
+      syncNow,
       isOnline: phase === 'online',
     }),
-    [phase, error, lastSyncedAt, tableCursors, syncAll],
+    [phase, error, lastSyncedAt, tableCursors, syncAll, syncNow],
   );
 }
 

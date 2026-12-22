@@ -19,6 +19,7 @@ import {
 import type { RecentEvent } from "@repo/shared/types/conversation-generation";
 import { newId } from "@/lib/newId";
 import { env } from "@/env";
+import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 
 const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
 
@@ -129,8 +130,7 @@ export async function generateRecentEventsIfStale(): Promise<number> {
   // 3) LLM で出来事生成
   const userPrompt = buildRecentEventsUserPrompt(charInputs);
   const res = await client.responses.create({
-    model: "gpt-5-mini",
-    temperature: 0.7,
+    ...AUX_MODEL_PARAMS,
     input: [
       { role: "system", content: [{ type: "input_text", text: systemPromptRecentEvents }] },
       { role: "user", content: [{ type: "input_text", text: userPrompt }] },

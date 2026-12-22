@@ -422,6 +422,8 @@ export async function triggerConversationNow(
 
     markConversationRun();
     if (!force) refreshLock();
+    // 生成結果（会話・通知・好感度）を取り込み、画面に反映させる
+    window.dispatchEvent?.(new Event("reladen:request-sync"));
     return {
       status: "started",
       threadId: startedThreadId,

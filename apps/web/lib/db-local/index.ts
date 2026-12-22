@@ -234,6 +234,35 @@ export async function bulkUpsert(table: LocalTableName, entities: Entity[]) {
   await tx.done;
 }
 
+/**
+ * クラウドから取得した行を反映する。ローカルの updated_at が同じか新しい行は上書きしない（LWW）。
+ * 同期の通信中にユーザーが編集した内容を、古いクラウド値で巻き戻さないため。
+ */
+export async function bulkUpsertIfNewer(table: LocalTableName, entities: Entity[]) {
+  const isNewer = (incoming: Entity, current?: Entity) =>
+    !current || !(new Date(incoming.updated_at).getTime() <= new Date(current.updated_at).getTime());
+
+  if (isTauri) {
+    const state = await getTauriState();
+    if (state) {
+      for (const entity of entities) {
+        if (isNewer(entity, state.snapshot[table][entity.id])) state.snapshot[table][entity.id] = entity;
+      }
+      await state.persist();
+      return;
+    }
+  }
+  const db = await getDb();
+  const tx = db.transaction(table, 'readwrite');
+  await Promise.all(
+    entities.map(async (entity) => {
+      const current = (await tx.store.get(entity.id)) as Entity | undefined;
+      if (isNewer(entity, current)) await tx.store.put(entity as any, entity.id);
+    }),
+  );
+  await tx.done;
+}
+
 export async function since(table: LocalTableName, isoDate: string | null) {
   const items = await listLocal(table);
   if (!isoDate) return items;

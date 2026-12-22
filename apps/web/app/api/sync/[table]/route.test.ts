@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { syncPayloadSchema } from '@/types';
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -286,6 +287,32 @@ describe('POST /api/sync/[table]', () => {
     expect(data.maxSyncVersion).toBe('1501');
     expect(mocks.limit).toHaveBeenCalledTimes(2);
     expect(mocks.gt).toHaveBeenCalled();
+  });
+
+  it('PostgREST の +00:00 形式の updated_at を Z 形式に揃え、クライアントのスキーマを通る応答を返す', async () => {
+    mocks.limit.mockResolvedValue({
+      data: [
+        {
+          id: '70707070-7070-4707-8707-707070707070',
+          name: 'ミオ',
+          updated_at: '2026-12-21T04:59:25.025123+00:00',
+          sync_version: 7,
+          deleted: false,
+        },
+      ],
+      error: null,
+    });
+    mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
+
+    const req = makeRequest('residents', { changes: [], sinceVersion: '1' });
+    const res = await POST(req as any, { params: { table: 'residents' } } as any);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.maxCursor.updated_at).toBe('2026-12-21T04:59:25.025Z');
+    expect(data.changes[0].updated_at).toBe('2026-12-21T04:59:25.025Z');
+    expect(data.changes[0].data.updated_at).toBe('2026-12-21T04:59:25.025Z');
+    expect(syncPayloadSchema.safeParse(data).success).toBe(true);
   });
 
   it('旧クライアント互換: sinceCursor 指定時はキーセット条件で取得する', async () => {

@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { z } from "zod";
 import type { SpeechProfile } from "@repo/shared/types/conversation-generation";
 import { env } from "@/env";
+import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 
 const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
 
@@ -79,8 +80,7 @@ export async function extractSpeechProfile(preset: {
     .join("\n");
 
   const res = await client.responses.create({
-    model: "gpt-4o-mini",
-    temperature: 0.3,
+    ...AUX_MODEL_PARAMS,
     input: [
       {
         role: "system",

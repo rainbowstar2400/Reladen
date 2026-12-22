@@ -92,13 +92,14 @@ describe('generateRecentEventsIfStale', () => {
     });
   });
 
-  it('recent_events 生成時に gpt-5-mini を使って呼び出す', async () => {
+  it('recent_events 生成時に 補助モデルを temperature なしで呼び出す', async () => {
     const created = await generateRecentEventsIfStale();
 
     expect(created).toBe(1);
     expect(mocks.create).toHaveBeenCalledTimes(1);
     const requestArg = mocks.create.mock.calls[0]?.[0];
-    expect(requestArg?.model).toBe('gpt-5-mini');
-    expect(requestArg?.temperature).toBe(0.7);
+    expect(requestArg?.model).toBe('gpt-6-luna');
+    expect(requestArg?.reasoning).toEqual({ effort: 'none' });
+    expect(requestArg).not.toHaveProperty('temperature');
   });
 });
