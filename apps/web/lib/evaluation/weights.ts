@@ -41,9 +41,9 @@ const DefaultWeights: WeightsConfig = {
     '軽い冗談': 0.2
   },
   qualityHints: {
-    'coherence.good': 0.2,
+    'coherence.good': 0,
     'coherence.poor': -0.4,
-    'tone.gentle': 0.2,
+    'tone.gentle': 0,
     'tone.harsh': -0.4
   },
   favorClip: { min: -2, max: 2 },

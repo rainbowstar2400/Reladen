@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { evaluateConversation } from "@/lib/evaluation/evaluate-conversation";
+import {
+  CONVERSATION_COHERENCE,
+  CONVERSATION_TAGS,
+  CONVERSATION_TONE,
+} from "@repo/shared/types/conversation-generation";
 import { __setWeightsForTests__, getWeightsCached, type WeightsConfig } from "@/lib/evaluation/weights";
 
 const A_ID = "11111111-1111-4111-8111-111111111111";
@@ -57,7 +64,7 @@ describe("evaluate-conversation weights integration", () => {
     });
 
     const input = createBaseInput();
-    input.meta.qualityHints = { "tone.harsh": true };
+    input.meta.qualityHints = { tone: "harsh" };
 
     const result = evaluateConversation(input);
 
@@ -79,5 +86,42 @@ describe("evaluate-conversation weights integration", () => {
 
     expect(result.deltas.aToB.favor).toBe(1);
     expect(result.deltas.bToA.favor).toBe(1);
+  });
+
+  it("生成側の語彙と評価の重み表が一致している（ずれると好感度が動かなくなる）", () => {
+    const vocabulary = {
+      tags: [...CONVERSATION_TAGS].sort(),
+      qualityHints: [
+        ...CONVERSATION_COHERENCE.map((v) => `coherence.${v}`),
+        ...CONVERSATION_TONE.filter((v) => v !== "neutral").map((v) => `tone.${v}`),
+      ].sort(),
+    };
+    const json = JSON.parse(
+      readFileSync(path.resolve(__dirname, "../../../../public/config/conversation-weights.json"), "utf-8"),
+    );
+    for (const weights of [initialWeights, json]) {
+      expect(Object.keys(weights.tags).sort()).toEqual(vocabulary.tags);
+      expect(Object.keys(weights.qualityHints).sort()).toEqual(vocabulary.qualityHints);
+    }
+  });
+
+  it.each([
+    { name: "穏やかな雑談だけでは動かない", tags: ["雑談・共通"], tone: "gentle", expected: 0 },
+    { name: "雑談に共感があれば上がる", tags: ["雑談・共通", "共感"], tone: "gentle", expected: 1 },
+    { name: "同じタグの重複は1回だけ数える", tags: ["共感", "共感", "共感"], tone: "neutral", expected: 1 },
+    { name: "否定があれば下がる", tags: ["否定"], tone: "neutral", expected: -1 },
+    { name: "きつい言い方の非難があれば下がる", tags: ["非難"], tone: "harsh", expected: -1 },
+  ])("$name", ({ tags, tone, expected }) => {
+    const input = createBaseInput();
+    input.lines = [
+      { speaker: A_ID, text: "あ" },
+      { speaker: B_ID, text: "い" },
+    ];
+    input.meta.tags = tags;
+    input.meta.qualityHints = { turnBalance: "balanced", coherence: "good", tone };
+
+    const { deltas } = evaluateConversation(input);
+    expect(deltas.aToB.favor).toBe(expected);
+    expect(deltas.bToA.favor).toBe(expected);
   });
 });

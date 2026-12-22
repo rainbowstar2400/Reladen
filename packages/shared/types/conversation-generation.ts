@@ -142,11 +142,20 @@ export type ConversationMemory = z.infer<typeof conversationMemorySchema>;
 // 出力スキーマ（LLMが返すJSON構造）
 // ---------------------------------------------------------------------------
 
+/** 会話の性質を表すタグ。好感度の計算に使うため、評価の重み表と同じ語彙に限定する */
+export const CONVERSATION_TAGS = [
+  "共感", "感謝", "称賛", "協力", "軽い冗談", "雑談・共通",
+  "否定", "皮肉", "非難",
+] as const;
+export const CONVERSATION_COHERENCE = ["good", "poor"] as const;
+export const CONVERSATION_TONE = ["gentle", "neutral", "harsh"] as const;
+
 export const conversationMetaSchema = z.object({
-  tags: z.array(z.string()).max(12),
+  tags: z.array(z.enum(CONVERSATION_TAGS)).max(3),
   qualityHints: z.object({
     turnBalance: z.enum(["balanced", "skewed"]),
-    tone: z.string(),
+    coherence: z.enum(CONVERSATION_COHERENCE),
+    tone: z.enum(CONVERSATION_TONE),
   }),
   debug: z.array(z.string()),
   memory: conversationMemorySchema,

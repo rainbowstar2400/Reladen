@@ -4,6 +4,12 @@
 // 旧 Zod スキーマ (GptConversationOutput) は削除済み。
 // Zod 型は conversation-generation.ts の ConversationOutput を使用すること。
 
+import {
+  CONVERSATION_COHERENCE,
+  CONVERSATION_TAGS,
+  CONVERSATION_TONE,
+} from "../../types/conversation-generation";
+
 // ---------------------------------------------------------------------------
 // OpenAI Responses API 用 JSON Schema（structured output）
 // ---------------------------------------------------------------------------
@@ -45,17 +51,18 @@ export const conversationResponseSchema = {
         properties: {
           tags: {
             type: "array",
-            items: { type: "string" },
-            maxItems: 12,
+            items: { type: "string", enum: CONVERSATION_TAGS },
+            maxItems: 3,
           },
           qualityHints: {
             type: "object",
             additionalProperties: false,
             properties: {
               turnBalance: { enum: ["balanced", "skewed"] },
-              tone: { type: "string" },
+              coherence: { type: "string", enum: CONVERSATION_COHERENCE },
+              tone: { type: "string", enum: CONVERSATION_TONE },
             },
-            required: ["turnBalance", "tone"],
+            required: ["turnBalance", "coherence", "tone"],
           },
           debug: {
             type: "array",

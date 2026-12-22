@@ -170,7 +170,7 @@ export function evaluateConversation(input: EvalInput): EvaluationResult {
   // 1) タグ重み加算 → baseFavor（A→B / B→A 共通）
   let baseFavor = 0;
   const tags: string[] = meta.tags ?? [];
-  for (const t of tags) {
+  for (const t of new Set(tags)) {
     baseFavor += weights.tags[t] ?? 0;
   }
 
@@ -183,8 +183,9 @@ export function evaluateConversation(input: EvalInput): EvaluationResult {
 
   // 3) qualityHints の重み
   const qh = meta.qualityHints ?? {};
-  for (const k of Object.keys(qh)) {
-    const w = weights.qualityHints[k];
+  for (const [k, v] of Object.entries(qh)) {
+    // 出力は { tone: "harsh" } の形、重み表のキーは "tone.harsh"
+    const w = weights.qualityHints[`${k}.${String(v)}`];
     if (typeof w === 'number') {
       baseFavor += w;
     }
