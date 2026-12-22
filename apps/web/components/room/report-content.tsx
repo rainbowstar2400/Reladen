@@ -402,9 +402,13 @@ export function ReportContent() {
       try {
         const remote = await remoteFetchRecentEvents(200);
         if (!remote.length) return;
-        await bulkUpsert('events', remote as any);
-        const merged = (await listLocal('events')) as unknown as EventLogStrict[];
-        applyEvents(merged);
+        try {
+          await bulkUpsert('events', remote as any);
+          applyEvents((await listLocal('events')) as unknown as EventLogStrict[]);
+        } catch (e) {
+          console.warn('reports: local cache unavailable, showing remote events', e);
+          applyEvents(remote);
+        }
       } catch (e) {
         console.warn('reports: remote fetch skipped', e);
       }

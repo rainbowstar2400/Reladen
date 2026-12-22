@@ -2,7 +2,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseClient } from '@/lib/db-cloud/supabase';
-import { bulkUpsert, bulkUpsertIfNewer, since } from '@/lib/db-local';
+import { bulkUpsert, bulkUpsertIfNewer, LOCAL_DB_RECONNECT_EVENT, since } from '@/lib/db-local';
 import { SyncPayload, syncPayloadSchema } from '@/types';
 import { normalizePulledRow } from '@/lib/sync/pull-normalizer';
 import { applyPushAck } from '@/lib/sync/push-ack';
@@ -423,6 +423,19 @@ function useSyncInternal() {
     };
   }, [requestDebouncedSync]);
 
+  // 接続が切れた間にローカルのデータが失われた可能性があるため、差分ではなく全件を取り直す
+  useEffect(() => {
+    const onReconnect = () => {
+      tableCursorsRef.current = createInitialTableState<SyncCursor>(null);
+      lastPulledAtRef.current = createInitialTableState<string | null>(null);
+      setTableCursors(tableCursorsRef.current);
+      setLastPulledAt(lastPulledAtRef.current);
+      requestDebouncedSync();
+    };
+    window.addEventListener(LOCAL_DB_RECONNECT_EVENT, onReconnect);
+    return () => window.removeEventListener(LOCAL_DB_RECONNECT_EVENT, onReconnect);
+  }, [requestDebouncedSync]);
+
   useEffect(() => {
     const onRequest = () => {
       requestDebouncedSync();
@@ -435,8 +448,10 @@ function useSyncInternal() {
     const sb = supabaseClient;
     if (!sb) return;
 
-    const { data: sub } = sb.auth.onAuthStateChange((event) => {
+    const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
       if (
+        // 保存済みのログインで開いたときは SIGNED_IN が来ないことがある
+        (event === 'INITIAL_SESSION' && session) ||
         event === 'SIGNED_IN' ||
         event === 'SIGNED_OUT' ||
         event === 'TOKEN_REFRESHED' ||

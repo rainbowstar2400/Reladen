@@ -48,6 +48,7 @@ vi.mock('@/lib/db-local', () => ({
   since: mocks.since,
   bulkUpsert: mocks.bulkUpsert,
   bulkUpsertIfNewer: mocks.bulkUpsertIfNewer,
+  LOCAL_DB_RECONNECT_EVENT: 'reladen:local-db-reconnect',
 }));
 
 vi.mock('@/lib/sync/outbox', () => ({
@@ -379,6 +380,24 @@ describe('useSync', () => {
       await flushMicrotasks();
     });
     expect(fetchMock).toHaveBeenCalledTimes(TABLE_COUNT * 2);
+  });
+
+  it('ローカルDBがつなぎ直されたら、差分ではなく全件を取り直す', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useSync(), { wrapper });
+    await act(async () => {
+      await result.current.sync();
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('reladen:local-db-reconnect'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+      await flushMicrotasks();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(TABLE_COUNT * 2);
+    expect(requestBodyAt(TABLE_COUNT)).not.toHaveProperty('sinceVersion');
   });
 
   it('1テーブルのみ失敗しても他テーブル同期が成功すれば online を維持する', async () => {

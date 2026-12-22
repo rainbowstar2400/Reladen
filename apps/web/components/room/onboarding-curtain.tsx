@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth/use-auth';
+import { SYNCED_EVENT } from '@/lib/sync/use-sync';
 import { usePlayerProfile, useUpsertPlayerProfile } from '@/lib/data/player-profile';
 import { signInWithGooglePopup } from '@/lib/auth/sign-in-popup';
 import {
@@ -25,6 +27,9 @@ import { Input } from '@/components/ui/input';
  * 2 - Googleログイン (ポップアップ)
  * 3 - プレイヤー名入力 → onComplete
  */
+/** クラウドのプロフィールを待つ上限。通信できない場合も初回設定に進めるようにする */
+const PROFILE_WAIT_MS = 10_000;
+
 type Props = {
   onComplete: () => void;
 };
@@ -40,9 +45,33 @@ export function OnboardingCurtain({ onComplete }: Props) {
   const [isNewGame, setIsNewGame] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
 
+  // この端末にプロフィールがなくても、クラウドには登録済みかもしれない。
+  // 最初の同期が終わるまで、新規プレイヤーとして扱わない。
+  const queryClient = useQueryClient();
+  const userId = user?.id;
+  const [cloudCheckedUserId, setCloudCheckedUserId] = useState<string | null>(null);
+  const waitingForCloud = Boolean(userId && !profile && cloudCheckedUserId !== userId);
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    const settle = async () => {
+      await queryClient.refetchQueries({ queryKey: ['player_profile'] });
+      if (alive) setCloudCheckedUserId(userId);
+    };
+    const onSynced = () => void settle();
+    window.addEventListener(SYNCED_EVENT, onSynced);
+    const timer = window.setTimeout(onSynced, PROFILE_WAIT_MS);
+    return () => {
+      alive = false;
+      window.removeEventListener(SYNCED_EVENT, onSynced);
+      window.clearTimeout(timer);
+    };
+  }, [userId, queryClient]);
+
   // 初期ステップの判定
   useEffect(() => {
-    if (!ready || profileLoading) return;
+    if (!ready || profileLoading || waitingForCloud) return;
+    if (user) setLoggingIn(false);
 
     // 既に完了済み → 親に通知
     if (profile?.onboarding_completed) {
@@ -77,31 +106,7 @@ export function OnboardingCurtain({ onComplete }: Props) {
         setStep(0);
       }
     }
-  }, [ready, user, profile, profileLoading]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ログイン検知: ポップアップ完了後にuserが更新される
-  useEffect(() => {
-    if (!user || !ready) return;
-    if (step === 2 || loggingIn) {
-      // ログインした → localStorage の同意を転記してステップ3へ
-      const lsPrivacy = getPrivacyAcceptedAt();
-      if (lsPrivacy) {
-        void transferPrivacyAndAdvance(lsPrivacy);
-      } else if (profile?.privacy_accepted_at) {
-        // 既にプロフィールに同意がある（既存ユーザー）
-        if (profile.onboarding_completed) {
-          onComplete();
-        } else if (profile.player_name && profile.player_name !== '_pending') {
-          onComplete();
-        } else {
-          setStep(3);
-        }
-      } else {
-        setStep(3);
-      }
-      setLoggingIn(false);
-    }
-  }, [user, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, user, profile, profileLoading, waitingForCloud]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** localStorage の privacy_accepted_at をプロフィールに転記 */
   const transferPrivacyAndAdvance = useCallback(async (privacyAt: string) => {
@@ -129,24 +134,34 @@ export function OnboardingCurtain({ onComplete }: Props) {
     setLoggingIn(true);
     try {
       await signInWithGooglePopup();
-    } catch {
+    } catch (error) {
+      console.warn('[Onboarding] ログインを開始できませんでした。', error);
+    } finally {
+      // ポップアップを閉じて中断した場合も、もう一度押せるようにする
       setLoggingIn(false);
     }
   }, []);
 
   const handleAcceptPrivacy = useCallback(() => {
     const now = new Date().toISOString();
+    if (user) {
+      // ログイン済みなら、もう一度ログインを求めずに次へ進む
+      void transferPrivacyAndAdvance(now);
+      return;
+    }
     setPrivacyAcceptedAt(now);
     setOnboardingStep(2);
     setStep(2);
-  }, []);
+  }, [user, transferPrivacyAndAdvance]);
 
   const handleGoogleLogin = useCallback(async () => {
     setLoggingIn(true);
     try {
       await signInWithGooglePopup();
-      // ログイン検知はuseEffectで処理
-    } catch {
+    } catch (error) {
+      console.warn('[Onboarding] ログインを開始できませんでした。', error);
+    } finally {
+      // ポップアップを閉じて中断した場合も、もう一度押せるようにする
       setLoggingIn(false);
     }
   }, []);
@@ -169,7 +184,7 @@ export function OnboardingCurtain({ onComplete }: Props) {
 
   // --- レンダリング ---
 
-  if (!ready || profileLoading) {
+  if (!ready || profileLoading || waitingForCloud) {
     return (
       <div className="flex h-full items-center justify-center">
         <p className="text-white/40 text-sm animate-pulse">読み込み中...</p>
