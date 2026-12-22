@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 import { randomUUID } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { syncRequestSchema, syncResponseSchema, allowedTables, type AllowedTable } from '@/lib/schemas/server/sync';
+import { DEFAULT_WORLD_ID } from '@/lib/data/world-id';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL!;
 const SUPABASE_ANON_KEY =
@@ -134,6 +135,29 @@ function computeMaxCursor(rows: any[]): LegacySyncCursor | null {
     updated_at: String(max.updated_at),
     id: String(max.id),
   };
+}
+
+/**
+ * 含む列が同じ行ごとにまとめる。
+ * 列の異なる行を1回で upsert すると、欠けている列が null で上書きされる（NOT NULL 列なら全行失敗する）。
+ */
+function groupRowsByColumns(rows: Record<string, unknown>[]): Record<string, unknown>[][] {
+  const groups = new Map<string, Record<string, unknown>[]>();
+  for (const row of rows) {
+    const key = Object.keys(row).filter((column) => row[column] !== undefined).sort().join(',');
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.values()];
+}
+
+/** ユーザー固有 ID の世界をローカルの固定 ID に戻す。旧形式（固定 ID のまま）の行もあれば新しい方だけ返す */
+function toLocalWorldRows(rows: any[], userId: string): any[] {
+  const isPlayerWorld = (row: any) => row.id === userId || row.id === DEFAULT_WORLD_ID;
+  const [latest] = rows
+    .filter(isPlayerWorld)
+    .sort((a, b) => (parseDateMs(b.updated_at) ?? 0) - (parseDateMs(a.updated_at) ?? 0));
+  const others = rows.filter((row) => !isPlayerWorld(row));
+  return latest ? [...others, { ...latest, id: DEFAULT_WORLD_ID }] : others;
 }
 
 async function pullRowsByKeyset(
@@ -552,6 +576,11 @@ export async function POST(req: NextRequest, { params }: { params: { table: stri
             payload.updated_at = resolvedUpdatedAt;
           }
 
+          // world_states はローカルでは全員同じ固定 ID。主キーが他ユーザーと衝突しないよう読み替える
+          if (table === 'world_states' && payload.id === DEFAULT_WORLD_ID) {
+            payload.id = user.id;
+          }
+
           // 9. owner_id は対象テーブルが許可する場合のみ注入
           if (allowedCols.has('owner_id')) {
             payload.owner_id = user.id;
@@ -585,8 +614,8 @@ export async function POST(req: NextRequest, { params }: { params: { table: stri
         const rows = rowsToUpsert.map((row) => row.payload);
 
         // 10. upsert (snake_case のデータを送信)
-        if (rows.length > 0) {
-          const { error } = await sb.from(table).upsert(rows, { onConflict: 'id' });
+        for (const group of groupRowsByColumns(rows)) {
+          const { error } = await sb.from(table).upsert(group, { onConflict: 'id' });
           if (error) throw asHttpError('upsert failed', error);
         }
         consumedIndexes.push(...rowsToUpsert.map((row) => row.index));
@@ -610,6 +639,7 @@ export async function POST(req: NextRequest, { params }: { params: { table: stri
     cloud = cloud.map(normalizeRowUpdatedAt);
     const maxSyncVersion = formatSyncVersion(computeMaxSyncVersion(cloud));
     const maxCursor = computeMaxCursor(cloud);
+    if (table === 'world_states') cloud = toLocalWorldRows(cloud, user.id);
 
     const pushResult = {
       consumedIndexes: [...new Set(consumedIndexes)].sort((a, b) => a - b),

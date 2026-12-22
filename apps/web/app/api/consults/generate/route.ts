@@ -108,8 +108,8 @@ export async function POST(req: Request) {
 
       // 口調プリセット解決
       let speechSummary: string | null = null;
-      if (resident.speechPreset) {
-        const preset = await getAny<any>("presets", resident.speechPreset);
+      if (resident.speech_preset) {
+        const preset = await getAny<any>("presets", resident.speech_preset);
         speechSummary = preset?.label ?? null;
       }
 
@@ -140,8 +140,8 @@ export async function POST(req: Request) {
 
       // 口調プリセット解決
       let speechSummary: string | null = null;
-      if (resident.speechPreset) {
-        const preset = await getAny<any>("presets", resident.speechPreset);
+      if (resident.speech_preset) {
+        const preset = await getAny<any>("presets", resident.speech_preset);
         speechSummary = preset?.label ?? null;
       }
 

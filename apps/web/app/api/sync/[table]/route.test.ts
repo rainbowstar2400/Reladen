@@ -315,6 +315,56 @@ describe('POST /api/sync/[table]', () => {
     expect(syncPayloadSchema.safeParse(data).success).toBe(true);
   });
 
+  it('列の異なる行は分けて upsert し、欠けた列を null で上書きしない', async () => {
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
+    const updated_at = '2026-12-22T00:00:00.000Z';
+    const change = (data: Record<string, unknown>) => ({ data: { ...data, updated_at }, updated_at });
+
+    const req = makeRequest('player_profiles', {
+      sinceVersion: '1',
+      changes: [
+        change({ id: '70707070-7070-4707-8707-707070707070', player_name: '_pending' }),
+        change({ id: '80808080-8080-4808-8808-808080808080', player_name: 'シエル', onboarding_completed: true }),
+      ],
+    });
+    const res = await POST(req as any, { params: { table: 'player_profiles' } } as any);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(mocks.upsert).toHaveBeenCalledTimes(2);
+    expect(mocks.upsert.mock.calls[0][0][0]).not.toHaveProperty('onboarding_completed');
+    expect(data.pushResult.consumedIndexes).toEqual([0, 1]);
+  });
+
+  it('world_states の固定 ID をユーザーごとの ID で保存し、応答では固定 ID の1行に戻す', async () => {
+    const worldId = '00000000-0000-4000-8000-000000000000';
+    const userId = '11111111-1111-4111-8111-111111111111';
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.limit.mockResolvedValue({
+      data: [
+        { id: worldId, updated_at: '2026-12-21T00:00:00+00:00', sync_version: 1, deleted: false },
+        { id: userId, updated_at: '2026-12-22T00:00:00+00:00', sync_version: 2, deleted: false },
+      ],
+      error: null,
+    });
+    mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
+
+    const updated_at = '2026-12-22T00:00:00.000Z';
+    const req = makeRequest('world_states', {
+      sinceVersion: '0',
+      changes: [{ data: { id: worldId, weatherCurrent: {}, updated_at }, updated_at }],
+    });
+    const res = await POST(req as any, { params: { table: 'world_states' } } as any);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(mocks.upsert.mock.calls[0][0][0].id).toBe(userId);
+    expect(data.changes).toHaveLength(1);
+    expect(data.changes[0].data).toMatchObject({ id: worldId, updated_at });
+    expect(data.maxSyncVersion).toBe('2');
+  });
+
   it('旧クライアント互換: sinceCursor 指定時はキーセット条件で取得する', async () => {
     const cloudRows = [
       {
