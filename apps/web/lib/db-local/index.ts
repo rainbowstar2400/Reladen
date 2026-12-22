@@ -100,9 +100,37 @@ let tauriState: { snapshot: Snapshot; persist: () => Promise<void> } | null = nu
 const DB_NAME = 'reladen-db';
 const DB_VERSION = 7;
 
-async function getDb() {
+/** ローカルDBの接続が切れたことを知らせるイベント（同期が取得位置を戻し、全件を取り直す） */
+export const LOCAL_DB_RECONNECT_EVENT = 'reladen:local-db-reconnect';
+
+function discardConnection(connection: Promise<IDBPDatabase<ReladenSchema>>) {
+  if (dbPromise !== connection) return;
+  dbPromise = null;
+  if (typeof window !== 'undefined') window.dispatchEvent?.(new Event(LOCAL_DB_RECONNECT_EVENT));
+}
+
+function isConnectionClosedError(error: unknown): boolean {
+  return (error as { name?: string } | null)?.name === 'InvalidStateError';
+}
+
+/**
+ * ローカルDBを操作する。ブラウザは端末の休止や容量不足などで接続を閉じることがあり、
+ * 閉じた接続を使い続けると以後の読み書きがすべて失敗するため、開き直して1回だけやり直す。
+ */
+async function withDb<T>(run: (db: IDBPDatabase<ReladenSchema>) => Promise<T>): Promise<T> {
+  const connection = getDb();
+  try {
+    return await run(await connection);
+  } catch (error) {
+    if (!isConnectionClosedError(error)) throw error;
+    discardConnection(connection);
+    return run(await getDb());
+  }
+}
+
+function getDb(): Promise<IDBPDatabase<ReladenSchema>> {
   if (!dbPromise) {
-    dbPromise = openDB<ReladenSchema>('reladen', DB_VERSION, {
+    const connection: Promise<IDBPDatabase<ReladenSchema>> = openDB<ReladenSchema>('reladen', DB_VERSION, {
       upgrade(database, oldVersion) {
         if (oldVersion < 1) {
           database.createObjectStore('residents');
@@ -135,6 +163,14 @@ async function getDb() {
           database.createObjectStore('player_profiles');
         }
       },
+      terminated() {
+        discardConnection(connection);
+      },
+    });
+    dbPromise = connection;
+    // 開くのに失敗した接続を使い回さない
+    connection.catch(() => {
+      if (dbPromise === connection) dbPromise = null;
     });
   }
   return dbPromise;
@@ -179,8 +215,7 @@ export async function putLocal<T extends Entity>(table: LocalTableName, entity: 
       return value;
     }
   }
-  const db = await getDb();
-  await db.put(table, value, value.id);
+  await withDb((db) => db.put(table, value, value.id));
   return value;
 }
 
@@ -191,9 +226,7 @@ export async function listLocal<T extends Entity>(table: LocalTableName): Promis
       return Object.values(state.snapshot[table]) as T[];
     }
   }
-  const db = await getDb();
-  const values = await db.getAll(table);
-  return values as T[];
+  return (await withDb((db) => db.getAll(table))) as T[];
 }
 
 export async function getLocal<T extends Entity>(
@@ -206,8 +239,7 @@ export async function getLocal<T extends Entity>(
       return state.snapshot[table][id] as T | undefined;
     }
   }
-  const db = await getDb();
-  return (await db.get(table, id)) as T | undefined;
+  return (await withDb((db) => db.get(table, id))) as T | undefined;
 }
 
 export async function markDeleted(table: LocalTableName, id: string) {
@@ -228,10 +260,11 @@ export async function bulkUpsert(table: LocalTableName, entities: Entity[]) {
       return;
     }
   }
-  const db = await getDb();
-  const tx = db.transaction(table, 'readwrite');
-  await Promise.all(entities.map((entity) => tx.store.put(entity as any, (entity as any).id)));
-  await tx.done;
+  await withDb(async (db) => {
+    const tx = db.transaction(table, 'readwrite');
+    await Promise.all(entities.map((entity) => tx.store.put(entity as any, (entity as any).id)));
+    await tx.done;
+  });
 }
 
 /**
@@ -252,15 +285,16 @@ export async function bulkUpsertIfNewer(table: LocalTableName, entities: Entity[
       return;
     }
   }
-  const db = await getDb();
-  const tx = db.transaction(table, 'readwrite');
-  await Promise.all(
-    entities.map(async (entity) => {
-      const current = (await tx.store.get(entity.id)) as Entity | undefined;
-      if (isNewer(entity, current)) await tx.store.put(entity as any, entity.id);
-    }),
-  );
-  await tx.done;
+  await withDb(async (db) => {
+    const tx = db.transaction(table, 'readwrite');
+    await Promise.all(
+      entities.map(async (entity) => {
+        const current = (await tx.store.get(entity.id)) as Entity | undefined;
+        if (isNewer(entity, current)) await tx.store.put(entity as any, entity.id);
+      }),
+    );
+    await tx.done;
+  });
 }
 
 export async function since(table: LocalTableName, isoDate: string | null) {
@@ -282,15 +316,16 @@ export async function clearLocalAll() {
     }
   }
   // ブラウザ IndexedDB: 既存ストアをクリア
-  const db = await getDb();
-  const stores: LocalTableName[] = [
-    'residents', 'relations', 'feelings', 'events',
-    'topic_threads', 'notifications', 'consult_answers', 'nicknames', 'presets', 'world_states',
-    'player_profiles'
-  ];
-  const tx = db.transaction(stores, 'readwrite');
-  await Promise.all(stores.map((name) => tx.objectStore(name).clear()));
-  await tx.done;
+  await withDb(async (db) => {
+    const stores: LocalTableName[] = [
+      'residents', 'relations', 'feelings', 'events',
+      'topic_threads', 'notifications', 'consult_answers', 'nicknames', 'presets', 'world_states',
+      'player_profiles'
+    ];
+    const tx = db.transaction(stores, 'readwrite');
+    await Promise.all(stores.map((name) => tx.objectStore(name).clear()));
+    await tx.done;
+  });
 }
 
 export async function removeLocal(table: LocalTableName, id: string) {
@@ -303,8 +338,9 @@ export async function removeLocal(table: LocalTableName, id: string) {
     }
   }
 
-  const db = await getDb();
-  const tx = db.transaction(table, 'readwrite');
-  await tx.objectStore(table).delete(id);
-  await tx.done;
+  await withDb(async (db) => {
+    const tx = db.transaction(table, 'readwrite');
+    await tx.objectStore(table).delete(id);
+    await tx.done;
+  });
 }

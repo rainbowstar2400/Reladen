@@ -29,7 +29,11 @@ export default function DashboardLayout({
 
   // 状態未確定 → カーテンと同色の背景（フラッシュ防止）
   if (!ready || profileLoading) {
-    return <div className="min-h-screen bg-[#0d2136]" />;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0d2136]" role="status">
+        <p className="animate-pulse text-sm text-white/60">読み込み中...</p>
+      </div>
+    );
   }
 
   const showCurtain = !curtainDismissed && (!profile || !profile.onboarding_completed);

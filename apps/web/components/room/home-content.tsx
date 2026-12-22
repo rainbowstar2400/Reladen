@@ -27,7 +27,7 @@ import {
   shouldReusePeekCache,
   type PeekCacheEntry,
 } from '@/lib/peek/peek-cache';
-import { usePlayerProfile } from '@/lib/data/player-profile';
+import { PENDING_PLAYER_NAME, usePlayerProfile } from '@/lib/data/player-profile';
 import { useAuth } from '@/lib/auth/use-auth';
 import { fontJp } from '@/styles/fonts';
 import { parseSystemLine } from '@/lib/utils/parse-system-line';
@@ -622,14 +622,23 @@ export function HomeContent() {
     [activeConsultId, consultNotifications, markRead, queryClient, sync]
   );
 
+  // 押してから読み込み始めると、回線が遅いときに反応していないように見える
+  const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
+  useEffect(() => {
+    router.prefetch('/reports');
+    router.prefetch('/office');
+  }, [router]);
+
   const navigateDesk = useCallback(
     (href: string, target: 'home' | 'desk') => {
+      if (navigatingTo) return;
+      setNavigatingTo(href);
       const delay = deskTransition?.beginDeskTransition(target) ?? 0;
       window.setTimeout(() => {
         router.push(href);
       }, delay);
     },
-    [deskTransition, router]
+    [deskTransition, navigatingTo, router]
   );
 
   return (
@@ -656,7 +665,7 @@ export function HomeContent() {
               contentClassName="flex flex-col items-center gap-5 text-center"
             >
               <h2 className="text-xl font-semibold">
-                Reladen へようこそ、{playerProfile?.player_name ?? 'プレイヤー'}さん
+                Reladen へようこそ、{playerProfile?.player_name && playerProfile.player_name !== PENDING_PLAYER_NAME ? playerProfile.player_name : 'プレイヤー'}さん
               </h2>
               <p className="text-base leading-relaxed">
                 ここでは住人の様子を見たり、<br />
@@ -1082,7 +1091,7 @@ export function HomeContent() {
           onClick={() => navigateDesk('/reports', 'desk')}
           className="uiDemoNavButton uiDemoNavButtonLeft flex w-[6em] items-center justify-center justify-self-start rounded-[10px] border border-[rgba(74,45,18,0.6)] bg-[linear-gradient(180deg,rgba(205,166,120,0.58),rgba(171,120,67,0.6)),repeating-linear-gradient(90deg,rgba(255,255,255,0.04)_0,rgba(255,255,255,0.04)_6px,rgba(255,255,255,0)_6px,rgba(255,255,255,0)_12px)] px-[0.72em] py-2 text-[28px] font-medium text-[#3a240f] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(74,45,18,0.16),0_8px_16px_rgba(40,22,6,0.18)]"
         >
-          ← 日報
+          {navigatingTo === '/reports' ? '移動中…' : '← 日報'}
         </button>
 
         <GlassPanel className="min-w-[220px] px-9 py-5 text-center text-[#243749]">
@@ -1099,7 +1108,7 @@ export function HomeContent() {
           onClick={() => navigateDesk('/office', 'desk')}
           className="uiDemoNavButton uiDemoNavButtonRight flex w-[6em] items-center justify-center justify-self-end rounded-[10px] border border-[rgba(74,45,18,0.6)] bg-[linear-gradient(180deg,rgba(205,166,120,0.58),rgba(171,120,67,0.6)),repeating-linear-gradient(90deg,rgba(255,255,255,0.04)_0,rgba(255,255,255,0.04)_6px,rgba(255,255,255,0)_6px,rgba(255,255,255,0)_12px)] px-[0.72em] py-2 text-[28px] font-medium text-[#3a240f] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(74,45,18,0.16),0_8px_16px_rgba(40,22,6,0.18)]"
         >
-          管理室 →
+          {navigatingTo === '/office' ? '移動中…' : '管理室 →'}
         </button>
       </footer>
 
