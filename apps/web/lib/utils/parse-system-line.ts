@@ -12,6 +12,7 @@ export function translateImpressionLabel(label: string): string {
     curious: '気になる',
     maybe_like: '好きかも',
     like: '好き',
+    love: '愛情',
   };
 
   return dictionary[label] ?? label;
@@ -39,7 +40,7 @@ export function parseSystemLine(rawLine: string, nameMap: Record<string, string>
 
     const impressionMatch = segment.match(/^(.*?)→(.*?)\s*印象:\s*([^→]+)→(.+)$/);
     if (impressionMatch) {
-      const [, from, to, , next] = impressionMatch;
+      const [, from, to, , next] = impressionMatch; // 4番目は変化前の印象
       const translated = translateImpressionLabel(next.trim());
       messages.push(`${from} から ${to} への印象が「${translated}」に変化しました。`);
       return;

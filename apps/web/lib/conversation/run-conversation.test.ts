@@ -421,6 +421,33 @@ describe("run-conversation", () => {
     });
   });
 
+  it("職業はプリセット ID ではなく職業名で AI に渡す", async () => {
+    const BAKER_ID = "99999999-9999-4999-8999-999999999999";
+    const MISSING_ID = "88888888-8888-4888-8888-888888888888";
+    const fallbackListKV = mocks.listKV.getMockImplementation();
+    const fallbackGetKV = mocks.getKV.getMockImplementation();
+    mocks.listKV.mockImplementation(async (table: string) => {
+      if (table === "residents") {
+        return [
+          { ...baseResidents()[0], occupation: BAKER_ID },
+          { ...baseResidents()[1], occupation: MISSING_ID },
+        ];
+      }
+      return fallbackListKV ? fallbackListKV(table) : [];
+    });
+    mocks.getKV.mockImplementation(async (table: string, id: string) => {
+      if (table === "presets") return id === BAKER_ID ? { id, label: "パン職人" } : null;
+      return fallbackGetKV ? fallbackGetKV(table, id) : null;
+    });
+
+    await runConversationFromApi({ participants: [A_ID, B_ID] });
+
+    const { characters } = mocks.callGptForConversation.mock.calls[0][0];
+    expect(characters.map((c: { occupation: string | null }) => c.occupation)).toEqual(["パン職人", null]);
+    const situation = mocks.callGptForSituation.mock.calls[0][0];
+    expect(situation.characterA.occupation).toBe("パン職人");
+  });
+
   it("presets 取得失敗時は preset_load_failed を返す", async () => {
     const fallbackGetKV = mocks.getKV.getMockImplementation();
     mocks.listKV.mockImplementation(async (table: string) => {

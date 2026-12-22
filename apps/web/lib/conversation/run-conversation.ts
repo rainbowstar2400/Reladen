@@ -278,6 +278,17 @@ function toParticipantTuple(value: unknown): [string, string] | null {
 }
 
 /** 住民プロフィールを KV から読み込み、RunCharacterProfile に変換 */
+/** residents.occupation はプリセットの ID。AI に渡せる職業名に直す（ID のままでは職業が伝わらない） */
+function resolveOccupationLabel(
+  occupation: unknown,
+  presetMap: Map<string, Record<string, unknown>>,
+): string | null {
+  if (typeof occupation !== "string" || !occupation) return null;
+  const label = presetMap.get(occupation)?.label;
+  if (typeof label === "string") return label;
+  return uuidStringSchema.safeParse(occupation).success ? null : occupation;
+}
+
 async function loadCharacterProfiles(
   participantIds: [string, string],
 ): Promise<{ profiles: Record<string, RunCharacterProfile>; nameMap: Map<string, string> }> {
@@ -309,6 +320,7 @@ async function loadCharacterProfiles(
     if (firstPersonId) presetIds.add(firstPersonId);
     const speechPresetId = typeof r.speech_preset === "string" ? r.speech_preset : null;
     if (speechPresetId) presetIds.add(speechPresetId);
+    if (uuidStringSchema.safeParse(r.occupation).success) presetIds.add(r.occupation);
   }
 
   const presetMap = new Map<string, Record<string, unknown>>();
@@ -422,7 +434,7 @@ async function loadCharacterProfiles(
       name: r.name ?? "不明",
       gender: r.gender ?? null,
       age,
-      occupation: r.occupation ?? null,
+      occupation: resolveOccupationLabel(r.occupation, presetMap),
       firstPerson,
       mbti: r.mbti ?? null,
       traits,

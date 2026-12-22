@@ -103,7 +103,7 @@ export const systemPromptConversation = `
 }
 
 生成ルール:
-- 各キャラの「口調ルール」セクションに記載された語尾・頻出表現を忠実に反映すること
+- 各キャラの「口調ルール」セクションに記載された語尾を忠実に反映すること
 - 「避ける表現」に記載された表現は絶対に使わないこと
 - 一人称は指定表記を厳守し、表記揺れ・別表記への変換を行わないこと
 - 「会話の方向」セクションの主導権・スタンス・温度感・ターンバランスに従うこと
@@ -261,6 +261,9 @@ function formatCharacterBlock(char: CharacterProfile): string {
   if (attrParts.length > 0) {
     lines.push(`  ${attrParts.join(" / ")}`);
   }
+  if (char.interests.length > 0) {
+    lines.push(`  興味: ${char.interests.join("、")}`);
+  }
 
   // MBTI（認知スタイル）
   const mbtiLine = formatMbtiDescription(char.mbti);
@@ -289,7 +292,7 @@ export function buildUserPrompt(input: PromptInput): string {
   // 【最重要: 口調ルール】— プロンプト先頭に配置（primacy bias 活用）
   // ====================================================================
   sections.push(
-    `【最重要: 口調ルール】\n以下の口調を各発話に必ず反映すること。\n\n${formatSpeechRuleBlock(charA)}\n\n${formatSpeechRuleBlock(charB)}`,
+    `【最重要: 口調ルール】\n以下の口調を各発話に反映すること。「よく使う表現」は口癖の参考で、文脈に合うときだけ使うこと。\n\n${formatSpeechRuleBlock(charA)}\n\n${formatSpeechRuleBlock(charB)}`,
   );
 
   // ====================================================================
@@ -416,6 +419,7 @@ export function buildUserPrompt(input: PromptInput): string {
     "- 関連のない新話題を唐突に導入しない",
     "- 話題が一段落したら、余韻を残しつつ自然に会話を締めること",
     "- 汎用テンプレ台詞の連発は避ける",
+    "- 各キャラは、登場人物の職業・興味に合った行動や知識で描くこと。設定にない趣味や特技を、以前からのものとして作らない",
     "- 会話の冒頭を毎回同じパターンにしないこと。「あ、〇〇じゃん」のような驚き型の挨拶だけでなく、既に隣にいる状態からの「そういえばさ」、相手の行動へのツッコミ「何読んでんの」、作業中の声かけ等、多様な始め方をすること",
   ];
 
@@ -439,12 +443,17 @@ export function buildUserPrompt(input: PromptInput): string {
   if (topic.source === "continuation" && input.previousMemory) {
     rules.push("- 前回の未解決の話題を自然に再開すること");
   }
+  // 記憶を渡すだけだと、別の話題を選んでも前回と同じ話が続きやすい
+  const continuesPreviousTalk = topic.source === "continuation" || convType === "promise_fulfillment";
+  if (input.previousMemory && !continuesPreviousTalk) {
+    rules.push("- 【前回の会話記憶】は二人が既に知っている事実としてだけ使い、前回話した話題を繰り返さないこと。今回の話題を中心にすること");
+  }
   if (topic.source === "snippet") {
     rules.push("- 共有スニペットの出来事を会話のきっかけに使うこと");
   }
 
   // 一人称ルールを末尾で再強調
-  rules.push("- 【再確認】口調ルールセクションの語尾・頻出表現を毎ターン反映すること");
+  rules.push("- 【再確認】語尾は毎ターン反映すること。「よく使う表現」は無理に入れず、相手の発話への返事として意味が通るときだけ使うこと（例: 礼を言う場面でないのに「ありがとうございます」と返さない）");
   rules.push("- 【再確認】一人称は指定表記を厳守（表記揺れ禁止）。自分の名前を一人称として使わないこと");
 
   sections.push(`【生成ルール（厳守）】\n${rules.join("\n")}`);

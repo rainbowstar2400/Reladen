@@ -47,23 +47,24 @@ export default function PlayguidePage() {
 
                         <ul className="grid gap-4 pt-2">
                             <li className="bg-card p-4 rounded-lg border shadow-sm">
-                                <span className="font-bold block mb-1 text-primary">● お知らせ</span>
+                                <span className="font-bold block mb-1 text-primary">● 会話</span>
                                 <span className="text-muted-foreground text-sm">
-                                    会話や相談、新聞の更新など、発生した出来事の通知が並ぶエリアです。
+                                    住人どうしの会話が届くエリアです。<br />
+                                    選ぶと、会話の内容を読むことができます。
+                                </span>
+                            </li>
+                            <li className="bg-card p-4 rounded-lg border shadow-sm">
+                                <span className="font-bold block mb-1 text-primary">● 相談</span>
+                                <span className="text-muted-foreground text-sm">
+                                    住人からの相談が届くエリアです。<br />
+                                    選ぶと、内容を読んで回答することができます。
                                 </span>
                             </li>
                             <li className="bg-card p-4 rounded-lg border shadow-sm">
                                 <span className="font-bold block mb-1 text-primary">● みんなの様子</span>
                                 <span className="text-muted-foreground text-sm">
                                     登録されている住人と、その「現在の状態」を一覧で表示します。<br />
-                                    「話す」から、住人の話を軽く聞くこともできます。
-                                </span>
-                            </li>
-                            <li className="bg-card p-4 rounded-lg border shadow-sm">
-                                <span className="font-bold block mb-1 text-primary">● 新聞</span>
-                                <span className="text-muted-foreground text-sm">
-                                    読み物として、日替わりのダイジェストが表示されるエリアです。<br />
-                                    天気や前日の関係の変化、住人のひとことなどがまとめられています。
+                                    「覗く」から、その住人の今の様子や独り言を見ることができます。
                                 </span>
                             </li>
                         </ul>
@@ -526,7 +527,7 @@ export default function PlayguidePage() {
                             </p>
                         </div>
 
-                        <div className="grid gap-4 md:grid-cols-3">
+                        <div className="grid gap-4 md:grid-cols-2">
                             <div className="p-5 border rounded-lg bg-card shadow-sm space-y-3">
                                 <h4 className="font-bold text-lg">● 住人どうしの会話</h4>
                                 <p className="text-sm text-muted-foreground leading-relaxed">
@@ -539,15 +540,6 @@ export default function PlayguidePage() {
                                 <h4 className="font-bold text-lg">● 印象や好感度の変化</h4>
                                 <p className="text-sm text-muted-foreground leading-relaxed">
                                     会話や出来事をきっかけに、相手への印象が変わったり、距離が縮まったりします。
-                                </p>
-                            </div>
-
-                            <div className="p-5 border rounded-lg bg-card shadow-sm space-y-3">
-                                <h4 className="font-bold text-lg">● 新聞の更新</h4>
-                                <p className="text-sm text-muted-foreground leading-relaxed">
-                                    その日1日の会話や出来事を、読み物のようにまとめた「新聞」が掲載されます。<br />
-                                    1日の終わりに、今日の出来事を振り返ることができます。<br />
-                                    ちょっとしたおまけコンテンツなども楽しむことができます。
                                 </p>
                             </div>
                         </div>
@@ -565,22 +557,22 @@ export default function PlayguidePage() {
                         <div className="space-y-4 text-muted-foreground leading-relaxed">
                             <h3 className="text-xl font-semibold text-foreground">4-2. 確認の仕方</h3>
                             <p>
-                                起こった出来事は、まず<span className="font-bold text-foreground">ホームのお知らせ</span>に、通知として届きます。
+                                起こった出来事は、まず<span className="font-bold text-foreground">ホームの「会話」と「相談」</span>に届きます。
                             </p>
 
                             <div className="bg-muted/30 p-4 rounded-lg border">
                                 <ul className="list-disc pl-5 space-y-1">
                                     <li>会話が発生した</li>
-                                    <li>新聞が更新された</li>
                                     <li>相談が届いた（相談の詳細は5章で説明）</li>
                                 </ul>
                             </div>
 
                             <p>
-                                など、その時点で起こったことが、このお知らせに順に並んでいきます。
+                                などの出来事が、それぞれのエリアに並びます。<br />
+                                読み終えたものは、しばらくするとホームから消えますが、日報からいつでも見返せます。
                             </p>
                             <p>
-                                それぞれの通知をクリックすると、その詳細が確認できます。
+                                それぞれを選ぶと、その詳細が確認できます。
                             </p>
                         </div>
                     </div>
@@ -616,7 +608,7 @@ export default function PlayguidePage() {
                                 住人から悩みごとが届くことがあります。
                             </p>
                             <p className="text-sm text-muted-foreground">
-                                お知らせの通知を開くと、住人からの相談が表示されます。<br />
+                                ホームの「相談」から、届いた相談を開くことができます。<br />
                                 ここでは、いくつかの選択肢から<br />
                                 あなたが思うことに近いものを選んでください。
                             </p>
@@ -772,18 +764,6 @@ export default function PlayguidePage() {
                         </div>
 
                         {/* Q3 */}
-                        <div className="p-5 border rounded-lg bg-card shadow-sm space-y-3">
-                            <h3 className="font-bold text-base text-primary flex items-start gap-2">
-                                <span className="select-none">Q.</span>
-                                新聞が更新されません
-                            </h3>
-                            <p className="text-sm text-muted-foreground leading-relaxed">
-                                新聞は、1日の始まりに自動で更新されます。<br />
-                                更新は、「設定」で登録された区切りの時刻に行われます。
-                            </p>
-                        </div>
-
-                        {/* Q4 */}
                         <div className="p-5 border rounded-lg bg-card shadow-sm space-y-3">
                             <h3 className="font-bold text-base text-primary flex items-start gap-2">
                                 <span className="select-none">Q.</span>
