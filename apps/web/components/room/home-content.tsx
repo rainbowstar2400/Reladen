@@ -1023,26 +1023,35 @@ export function HomeContent() {
             )}
 
             {isPopupInvite && (
-              <motion.div
-                key="invite"
-                className="absolute inset-0 z-40 flex items-start justify-center rounded-[24px] bg-white/10 backdrop-blur-[6px]"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) closePanel();
-                }}
-              >
-                <div className="w-[min(520px,86vw)] rounded-2xl border border-white/80 bg-[rgba(255,255,255,0.94)] text-slate-700 shadow-[0_8px_16px_rgba(4,18,30,0.18),0_26px_42px_rgba(4,18,30,0.22)]">
-                  <InvitePanel
-                    candidates={residentStatusList}
-                    weather={weatherState?.current.kind as WeatherKind | undefined}
-                    conditionLabel={`${now ? now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : '--:--'}・${weatherLabel}`}
-                    onClose={closePanel}
-                    onStarted={openInvitedConversation}
-                  />
-                </div>
-              </motion.div>
+              <>
+                {/* ぼかしはパネルと別の層にする。入れ子にすると、パネル越しに後ろの文字が透ける */}
+                <motion.div
+                  key="invite-backdrop"
+                  className="absolute inset-0 z-30 rounded-[24px] bg-white/10 backdrop-blur-[6px]"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={closePanel}
+                />
+                <motion.div
+                  key="invite-panel"
+                  className="pointer-events-none absolute inset-0 z-40 flex items-start justify-center"
+                  initial={{ y: 24 }}
+                  animate={{ y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
+                >
+                  <GlassPanel className="pointer-events-auto w-[min(520px,86vw)] bg-white/70 text-slate-700 backdrop-blur-[28px]">
+                    <InvitePanel
+                      candidates={residentStatusList}
+                      weather={weatherState?.current.kind as WeatherKind | undefined}
+                      conditionLabel={`${now ? now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : '--:--'}・${weatherLabel}`}
+                      onClose={closePanel}
+                      onStarted={openInvitedConversation}
+                    />
+                  </GlassPanel>
+                </motion.div>
+              </>
             )}
 
             {isPopupConsult && consultDetail && (

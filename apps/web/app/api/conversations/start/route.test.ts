@@ -67,7 +67,7 @@ describe("POST /api/conversations/start", () => {
     expect(res.status).toBe(200);
     expect(mocks.runConversationFromApi).toHaveBeenCalledWith({
       participants: [A_ID, B_ID],
-      invite: { wish: "空を 見る", weather: "rain" },
+      invite: { wish: "空を 見る", weather: "rain", dayRollover: "05:00" },
     });
 
     for (const body of [

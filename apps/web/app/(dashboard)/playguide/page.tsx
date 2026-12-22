@@ -171,7 +171,7 @@ export default function PlayguidePage() {
                             </div>
                             <div className="bg-muted/50 p-3 rounded border">
                                 <dt className="font-bold">日付区切り時刻</dt>
-                                <dd className="text-sm text-muted-foreground mt-1">日報に表示される日付などについて、「1日」が切り替わる時刻を選べます。</dd>
+                                <dd className="text-sm text-muted-foreground mt-1">「誘う」や相談の「1日1回」が、何時に切り替わるかを選べます。</dd>
                             </div>
                             <div className="bg-muted/50 p-3 rounded border">
                                 <dt className="font-bold">同期設定・アカウント</dt>

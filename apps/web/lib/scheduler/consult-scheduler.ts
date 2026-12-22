@@ -4,6 +4,8 @@
 // - ジッター付きインターバルで相談生成 API を定期呼び出し
 
 import { listLocal } from "@/lib/db-local";
+import { readDayRollover } from "@/lib/use-settings";
+import { isSameLogicalDay } from "@repo/shared/logic/day-rollover";
 
 // --- 定数 ---
 const LOCK_KEY = "reladen:consult-scheduler:lock";
@@ -59,9 +61,7 @@ function hasDailyConsult(residentId: string): boolean {
   const key = DAILY_CONSULT_KEY_PREFIX + residentId;
   const ts = readLs(key);
   if (!ts) return false;
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  return ts >= todayStart.getTime();
+  return isSameLogicalDay(new Date(ts), new Date(), readDayRollover());
 }
 function markDailyConsult(residentId: string) {
   const key = DAILY_CONSULT_KEY_PREFIX + residentId;

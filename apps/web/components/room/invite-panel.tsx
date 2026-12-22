@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { listLocal } from '@/lib/db-local';
 import { inviteConversation, type InviteResult } from '@/lib/scheduler/conversation-scheduler';
+import { readDayRollover } from '@/lib/use-settings';
 import { hasInvitedToday, INVITE_WISH_MAX_LENGTH } from '@repo/shared/logic/invite';
 import type { WeatherKind } from '@repo/shared/types';
 import type { EventLogStrict } from '@repo/shared/types/conversation';
 
 export type InviteCandidate = { id: string; name: string; sleeping: boolean };
 
-const FAILURE_MESSAGES: Record<Extract<InviteResult, { status: 'failed' }>['reason'], string> = {
-  already_used: '今日はもう誘いました。また明日、声をかけてみましょう。',
+const FAILURE_MESSAGES: Record<
+  Exclude<Extract<InviteResult, { status: 'failed' }>['reason'], 'already_used'>,
+  string
+> = {
   sleeping: 'どちらかが眠ってしまったようです。相手を選び直してください。',
   unauthenticated: 'ログインの期限が切れています。ログインし直してください。',
   error: 'うまく誘えませんでした。少し待ってから、もう一度試してください。',
@@ -35,6 +38,7 @@ export function InvitePanel({
   const [wish, setWish] = useState('');
   const [usedToday, setUsedToday] = useState(false);
   const [pending, setPending] = useState(false);
+  const [dayRollover] = useState(readDayRollover);
   const [message, setMessage] = useState<string | null>(null);
   // 待っている間に閉じられたら、できた会話を勝手に開かない（会話の一覧には届く）
   const mounted = useRef(true);
@@ -43,7 +47,7 @@ export function InvitePanel({
     mounted.current = true;
     listLocal<EventLogStrict>('events')
       .then((events) => {
-        if (mounted.current) setUsedToday(hasInvitedToday(events, new Date()));
+        if (mounted.current) setUsedToday(hasInvitedToday(events, new Date(), readDayRollover()));
       })
       .catch(() => { /* 使用済みかどうかはサーバーでも確かめる */ });
     return () => {
@@ -68,7 +72,7 @@ export function InvitePanel({
     setMessage(null);
     const result = await inviteConversation({
       participants: [picked[0], picked[1]],
-      invite: { wish: wish.trim(), weather },
+      invite: { wish: wish.trim(), weather, dayRollover },
     });
     if (!mounted.current) return;
     if (result.status === 'started') {
@@ -85,7 +89,7 @@ export function InvitePanel({
       <div className="flex items-start justify-between border-b border-black/10 p-4">
         <div>
           <h2 className="text-lg font-medium">2人を誘う</h2>
-          <p className="text-sm text-slate-500">{conditionLabel}</p>
+          <p className="text-sm text-slate-600">{conditionLabel}</p>
         </div>
         <button type="button" onClick={onClose} className="rounded-md p-1 hover:bg-black/5" aria-label="閉じる">
           <X className="h-5 w-5" />
@@ -93,12 +97,14 @@ export function InvitePanel({
       </div>
 
       {usedToday ? (
-        <p className="px-5 py-8 text-center text-base">{FAILURE_MESSAGES.already_used}</p>
+        <p className="px-5 py-8 text-center text-base">
+          今日はもう誘いました。<br />{dayRollover} を過ぎたら、また誘えます。
+        </p>
       ) : (
         <div className="space-y-5 p-5">
           <fieldset disabled={pending}>
             <legend className="mb-2 text-sm font-medium">誰と誰を？</legend>
-            <div className="desk-panel-scroll flex max-h-[22vh] flex-wrap gap-2 overflow-y-auto">
+            <div className="desk-panel-scroll flex max-h-[22vh] flex-wrap gap-3 overflow-y-auto p-1">
               {candidates.map((c) => {
                 const selected = picked.includes(c.id);
                 return (
@@ -111,10 +117,11 @@ export function InvitePanel({
                     className={
                       'rounded-full border px-4 py-1.5 text-base transition disabled:opacity-40 ' +
                       (selected
-                        ? 'border-[#0b5e7a] bg-[#0b5e7a] text-white'
-                        : 'border-black/15 bg-white hover:bg-slate-50')
+                        ? 'border-white bg-white/85 font-medium shadow-[0_0_0_2px_rgba(255,255,255,0.95),0_6px_14px_rgba(6,18,32,0.18)]'
+                        : 'border-black/15 bg-white/45 hover:bg-white/70')
                     }
                   >
+                    {selected && <Check className="mr-1 inline h-4 w-4 align-[-2px]" aria-hidden="true" />}
                     {c.name}
                     {c.sleeping && <span className="ml-1 text-xs">（就寝中）</span>}
                   </button>
@@ -135,9 +142,9 @@ export function InvitePanel({
               disabled={pending}
               autoComplete="off"
               placeholder="例：並んで空を見上げている"
-              className="w-full rounded-[10px] border border-black/20 bg-white px-3 py-2 text-base"
+              className="w-full rounded-[10px] border border-black/10 bg-white/70 px-3 py-2 text-base"
             />
-            <p className="mt-1.5 text-xs text-slate-500">どんなふうに過ごすかは、2人しだいです。</p>
+            <p className="mt-1.5 text-xs text-slate-600">どんなふうに過ごすかは、2人しだいです。</p>
           </div>
 
           <div aria-live="polite" className="min-h-[1.25rem] text-sm">
@@ -147,11 +154,11 @@ export function InvitePanel({
           </div>
 
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">誘えるのは1日1回です</span>
+            <span className="text-xs text-slate-600">誘えるのは1日1回です</span>
             <button
               type="submit"
               disabled={!canInvite}
-              className="rounded-[10px] bg-[#0b5e7a] px-6 py-2 text-base font-medium text-white transition hover:bg-[#094e65] disabled:opacity-40"
+              className="rounded-[10px] border border-black/10 bg-white/75 px-6 py-1.5 text-base font-medium transition enabled:hover:-translate-y-0.5 enabled:hover:bg-white/90 disabled:opacity-40"
             >
               誘う
             </button>

@@ -1,4 +1,3 @@
-import { inviteDateKey } from "@repo/shared/logic/invite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EvalInput, EvaluationResult } from "@/lib/evaluation/evaluate-conversation";
 
@@ -424,7 +423,7 @@ describe("run-conversation", () => {
   });
 
   describe("誘う", () => {
-    const invite = { wish: "並んで夜空を見上げる", weather: "cloudy" as const };
+    const invite = { wish: "並んで夜空を見上げる", weather: "cloudy" as const, dayRollover: "05:00" as const };
     const withTable = (name: string, rows: unknown[]) => {
       const fallback = mocks.listKV.getMockImplementation();
       mocks.listKV.mockImplementation(async (table: string) => (table === name ? rows : fallback?.(table) ?? []));
@@ -440,7 +439,7 @@ describe("run-conversation", () => {
       expect(promptInput.environment.weather).toBe("くもり");
       expect(mocks.buildConversationStructure.mock.calls[0][0].bothWilling).toBe(true);
       expect(mocks.persistConversation).toHaveBeenCalledWith(expect.objectContaining({
-        invite: { wish: invite.wish, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+        invite: { wish: invite.wish, invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
       }));
       expect(mocks.putKV).not.toHaveBeenCalledWith("relations", expect.anything());
     });
@@ -460,7 +459,7 @@ describe("run-conversation", () => {
     });
 
     it("同じ日の2回目は、生成する前に断る", async () => {
-      withTable("events", [{ kind: "conversation", payload: { invite: { wish: "x", date: inviteDateKey(new Date()) } } }]);
+      withTable("events", [{ kind: "conversation", payload: { invite: { wish: "x", invitedAt: new Date().toISOString() } } }]);
       await expect(runConversationFromApi({ participants: [A_ID, B_ID], invite }))
         .rejects.toMatchObject({ code: "invite_already_used", status: 409 });
       expect(mocks.callGptForConversation).not.toHaveBeenCalled();

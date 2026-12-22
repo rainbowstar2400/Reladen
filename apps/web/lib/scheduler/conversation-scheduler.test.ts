@@ -641,7 +641,7 @@ describe("conversation scheduler", () => {
   describe("誘う", () => {
     const params = {
       participants: ["resident_A", "resident_B"] as [string, string],
-      invite: { wish: "空を見る" },
+      invite: { wish: "空を見る", dayRollover: "05:00" as const },
       baseIntervalMs: 900_000,
     };
     const NEXT_RUN = "reladen:conv-scheduler:next-run";

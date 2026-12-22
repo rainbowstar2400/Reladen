@@ -252,7 +252,7 @@ export async function persistConversation(params: {
   situation?: string;
   /** この会話に反映した相談。同じ相談を繰り返し持ち出さないために記録する */
   consultEchoId?: string | null;
-  /** プレイヤーの誘いで生まれた会話なら、その内容と日付 */
+  /** プレイヤーの誘いで生まれた会話なら、その内容と時刻 */
   invite?: InviteRecord | null;
 }) {
   const { gptOut, evalResult, situation, consultEchoId, invite } = params;

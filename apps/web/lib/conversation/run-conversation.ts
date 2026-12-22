@@ -24,7 +24,7 @@ import {
   type TopicSelectionInput,
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
-import { hasInvitedToday, inviteDateKey, type InviteInput } from "@repo/shared/logic/invite";
+import { hasInvitedToday, type InviteInput } from "@repo/shared/logic/invite";
 import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
 import { buildConversationStructure, determineInitiator, type StructureInput } from "@repo/shared/logic/conversation-structure";
 import { shouldGeneratePromise, determineConversationType, type ConversationType } from "@repo/shared/logic/promise";
@@ -1255,7 +1255,7 @@ export async function runConversationFromApi(
   const startedAt = new Date();
   if (invite) {
     const events = (await listActiveAny("events")) as unknown as Array<Record<string, any>> | null;
-    if (hasInvitedToday(events ?? [], startedAt)) {
+    if (hasInvitedToday(events ?? [], startedAt, invite.dayRollover)) {
       throw new ConversationStartError("invite_already_used", 409);
     }
   }
@@ -1466,7 +1466,7 @@ export async function runConversationFromApi(
     evalResult,
     situation,
     consultEchoId: result.consultEchoId,
-    invite: invite ? { wish: invite.wish, date: inviteDateKey(startedAt) } : null,
+    invite: invite ? { wish: invite.wish, invitedAt: startedAt.toISOString() } : null,
   });
 
   if (firstMeeting) {
