@@ -471,7 +471,7 @@ export function HomeContent() {
       }
       try {
         const events = (await listLocal<EventLogStrict>('events'))
-          .filter((item) => item && (item.kind === 'conversation' || item.kind === 'consult'))
+          .filter((item) => item && !item.deleted && item.kind === 'conversation')
           .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''));
         const found = events.find((ev) => {
           const p = (ev as any)?.payload;
@@ -485,12 +485,7 @@ export function HomeContent() {
         const p = (found as any)?.payload;
         const participants = Array.isArray(p?.participants) ? p.participants : [];
         const otherId = participants.find((id: string) => id !== activePeekResidentId);
-        // 相談はプレイヤー宛てで、相手の住人がいない
-        const summary = found.kind === 'consult'
-          ? 'あなたに相談した'
-          : otherId
-            ? `${residentNameMap[otherId] ?? otherId}と会話した`
-            : null;
+        const summary = otherId ? `${residentNameMap[otherId] ?? otherId}と会話した` : null;
         if (alive) setPeekInteraction(summary);
       } catch {
         if (alive) setPeekInteraction(null);
