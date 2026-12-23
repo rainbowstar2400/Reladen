@@ -26,7 +26,7 @@ const speechProfileResponseSchema = {
       },
       frequentPhrases: {
         type: "array" as const,
-        description: "よく使う口癖・表現（例: 「マジで」「てかさ」「なんつーか」）",
+        description: "よく使う口癖・表現（例: 「マジで」「てかさ」「なんつーか」）。例文を丸ごと入れない。なければ空",
         items: { type: "string" as const },
       },
       avoidedPhrases: {
