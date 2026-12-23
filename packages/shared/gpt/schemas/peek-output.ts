@@ -4,8 +4,8 @@
 import { z } from "zod";
 
 export const peekOutputSchema = z.object({
-  situation: z.string().describe("状況描写（30-50文字）"),
-  monologue: z.string().describe("独り言（20-40文字）"),
+  situation: z.string().describe("状況描写（15-35文字）"),
+  monologue: z.string().describe("独り言（5-30文字）"),
 });
 
 export type PeekOutput = z.infer<typeof peekOutputSchema>;
