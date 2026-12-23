@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getTrust, loadConsultCharacter, loadConsultMaterial, loadPlayerName } from '@/lib/consults/consult-character';
+import { loadSpeakingCharacter } from '@/lib/characters/load-character';
+import { getTrust, loadConsultMaterial, loadPlayerName } from '@/lib/consults/consult-character';
 import { TRUST_BAND_TONE } from '@repo/shared/logic/consult';
 import { describeNow } from '@repo/shared/logic/jst-time';
 import { buildPlayerCallChoices } from '@repo/shared/logic/player-call';
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   try {
     const resident = await getKV<Record<string, unknown>>('residents', residentId);
     if (!resident) return NextResponse.json({ error: 'resident_not_found' }, { status: 404 });
-    const character = await loadConsultCharacter(resident);
+    const character = await loadSpeakingCharacter(resident);
     const trustBandTone = getTrust(resident).tone;
     if (answer) {
       return NextResponse.json(await generateConsultReply({

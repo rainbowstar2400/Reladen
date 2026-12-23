@@ -20,6 +20,11 @@ describe("pickConsultMaterial", () => {
     expect(picked.get("碧のこと")?.detail).toContain("放っておけない");
   });
 
+  it("人を種にするときは、今の関係も伝える", () => {
+    const picked = pickAll({ ...base, relationMap: new Map([["a", "友達"]]) } as typeof base);
+    expect(picked.get("碧のこと")?.detail).toContain("今の関係: 友達");
+  });
+
   it("最近の相談と同じ種は選ばない。何も残らなければ null", () => {
     expect([...pickAll({ ...base, recentSeeds: ["星", "碧のこと"] }).keys()]).toEqual(["手袋を片方なくした"]);
     expect(pickConsultMaterial({ ...base, recentSeeds: ["星", "碧のこと", "手袋を片方なくした"] })).toBeNull();

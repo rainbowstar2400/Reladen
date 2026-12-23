@@ -180,10 +180,12 @@ export function pickConsultMaterial(params: {
   interests: string[];
   notes: ProfileNotes;
   nameMap: Map<string, string>;
+  /** その人との今の関係（友達など） */
+  relationMap?: Map<string, string>;
   conversations: { partnerName: string; topics: string[]; summary: string }[];
   recentSeeds: string[];
 }): ConsultMaterial | null {
-  const { interests, notes, nameMap, conversations, recentSeeds } = params;
+  const { interests, notes, nameMap, relationMap, conversations, recentSeeds } = params;
   const groups: Record<keyof typeof MATERIAL_WEIGHTS, ConsultMaterial[]> = {
     recent: conversations.flatMap((c) => c.topics.map((topic) => ({
       category: 'recent',
@@ -194,7 +196,11 @@ export function pickConsultMaterial(params: {
     person: (notes.people ?? []).filter((p) => nameMap.has(p.id)).map((p) => ({
       category: 'person',
       seed: `${nameMap.get(p.id)}のこと`,
-      detail: p.note ? `この人から見た${nameMap.get(p.id)}: ${p.note}` : undefined,
+      detail: [
+        p.note ? `この人から見た${nameMap.get(p.id)}: ${p.note}` : null,
+        // 関係を伝えないと、昔の知り合いのように話してしまう
+        relationMap?.has(p.id) ? `今の関係: ${relationMap.get(p.id)}。同じところで暮らしていて、普段から会っている` : null,
+      ].filter(Boolean).join('\n') || undefined,
     })),
   };
 
