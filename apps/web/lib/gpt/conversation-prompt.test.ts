@@ -132,11 +132,13 @@ describe("conversation-prompt", () => {
     const input = createInput();
     input.characters[0].speechProfile = {
       label: "気の強い", description: "語気の強い話し方", endings: ["〜だろ"],
-      frequentPhrases: ["今日はいい感じだな", "ったく"], avoidedPhrases: [], examples: ["今日はいい感じだな。"],
+      frequentPhrases: ["今日はいい感じだな", "ったく"], avoidedPhrases: [],
+      examples: ["今日はいい感じだな。", "見せろ。"], sampleAnswer: "今日はいい感じだな。",
     };
     const prompt = buildUserPrompt(input);
     expect(prompt).toContain("よく使う表現: ったく\n");
-    expect(prompt).toContain("話し方の見本（この文は使わない）: 「今日はいい感じだな。」");
+    expect(prompt).toContain("「今日はいい感じ」を、この人が言うと: 「今日はいい感じだな。」");
+    expect(prompt).toContain("ほかの言い方の見本（この文は使わない）: 「見せろ。」\n");
   });
 
   it("この2人にしかない会話にするよう、名前を挙げて求める", () => {

@@ -231,6 +231,9 @@ function topicSourceLabel(source: string): string {
 // 口調ルールブロック（プロンプト先頭用・最重要）
 // ---------------------------------------------------------------------------
 
+/** 口調の設定画面で、どう言うかを尋ねている文 */
+export const SPEECH_SAMPLE_PHRASE = "今日はいい感じ";
+
 /** 記号や空白の違いを除いて、同じ文かを比べるための形 */
 function comparable(text: string): string {
   return text.replace(/[\p{P}\p{S}\s]/gu, "");
@@ -250,7 +253,8 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
     const sp = char.speechProfile;
     lines.push(`  話し方: ${sp.label}（${sp.description}）`);
     // 例文が丸ごと「よく使う表現」に入っていると、毎回同じセリフを言わせてしまう
-    const exampleTexts = new Set(sp.examples.map(comparable));
+    const answer = sp.sampleAnswer?.trim();
+    const exampleTexts = new Set([...sp.examples, answer ?? ""].map(comparable));
     const phrases = sp.frequentPhrases.filter((phrase) => !exampleTexts.has(comparable(phrase)));
     if (phrases.length > 0) {
       lines.push(`  よく使う表現: ${phrases.join(", ")}`);
@@ -258,8 +262,13 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
     if (sp.avoidedPhrases.length > 0) {
       lines.push(`  避ける表現: ${sp.avoidedPhrases.join(", ")}`);
     }
-    if (sp.examples.length > 0) {
-      lines.push(`  話し方の見本（この文は使わない）: ${sp.examples.map((ex) => `「${ex}」`).join(" ")}`);
+    // 設定画面で「今日はいい感じ」をどう言うかを尋ねた答え。何を言うかではなく、言い方の見本
+    if (answer) {
+      lines.push(`  「${SPEECH_SAMPLE_PHRASE}」を、この人が言うと: 「${answer}」（言い方の見本。この文は使わない）`);
+    }
+    const examples = sp.examples.filter((ex) => !answer || comparable(ex) !== comparable(answer));
+    if (examples.length > 0) {
+      lines.push(`  ほかの言い方の見本（この文は使わない）: ${examples.map((ex) => `「${ex}」`).join(" ")}`);
     }
     lines.push(`  ときどき出る語尾: ${sp.endings.join(" / ")}`);
   } else {
@@ -325,7 +334,7 @@ export function buildUserPrompt(input: PromptInput): string {
   // 【最重要: 口調ルール】— プロンプト先頭に配置（primacy bias 活用）
   // ====================================================================
   sections.push(
-    `【最重要: 口調ルール】\n「話し方」の雰囲気が、言葉選び・文の長さ・反応のしかたに出るようにすること。「よく使う表現」と「ときどき出る語尾」は参考で、意味が合うときだけ使うこと。「話し方の見本」は雰囲気をつかむためだけのもので、同じ文も、少し変えただけの文もセリフに入れないこと。\n\n${formatSpeechRuleBlock(charA)}\n\n${formatSpeechRuleBlock(charB)}`,
+    `【最重要: 口調ルール】\n「話し方」の雰囲気が、言葉選び・文の長さ・反応のしかたに出るようにすること。「よく使う表現」と「ときどき出る語尾」は参考で、意味が合うときだけ使うこと。「言い方の見本」は、ふつうの言い方がその人だとどう変わるかをつかむためだけのもので、同じ文も、少し変えただけの文もセリフに入れないこと。\n\n${formatSpeechRuleBlock(charA)}\n\n${formatSpeechRuleBlock(charB)}`,
   );
 
   // ====================================================================

@@ -4,6 +4,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import type { SpeechProfile } from "@repo/shared/types/conversation-generation";
+import { SPEECH_SAMPLE_PHRASE } from "@repo/shared/gpt/prompts/conversation-prompt";
 import { env } from "@/env";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 
@@ -74,7 +75,7 @@ export async function extractSpeechProfile(preset: {
     ``,
     `【口調名】${preset.label}`,
     `【説明】${preset.description}`,
-    preset.example ? `【例文】${preset.example}` : "",
+    preset.example ? `【「${SPEECH_SAMPLE_PHRASE}」を、この口調で言うと】${preset.example}` : "",
   ]
     .filter(Boolean)
     .join("\n");
