@@ -3,6 +3,7 @@
 // 「コードが"何を"、LLMが"どう言うか"」の原則に基づく
 
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
+import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
 import type { ConsultEcho } from "@repo/shared/logic/consult-echo";
 import type {
   SpeechProfile,
@@ -274,6 +275,7 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
   } else {
     lines.push("  話し方: 未設定（自然な話し方で生成）");
   }
+  lines.push(...formatCharacterLines(char.notes).map((line) => `  ${line}`));
 
   return lines.join("\n");
 }

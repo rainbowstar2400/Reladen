@@ -34,7 +34,7 @@ import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
 import { Loader2 } from 'lucide-react';
 import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
-import { ABOUT_MAX_LENGTH, MAX_PEOPLE, NOTE_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
+import { ABOUT_MAX_LENGTH, LINE_SITUATIONS, MAX_PEOPLE, NOTE_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
 
 // === フォーム内で使う選択肢（まずは固定配列で運用） ===
@@ -104,6 +104,8 @@ const residentFormSchema = z.object({
   people: z.array(z.object({ id: z.string(), note: z.string().max(NOTE_MAX_LENGTH) })).max(MAX_PEOPLE),
   // この子について
   about: z.string().max(ABOUT_MAX_LENGTH),
+  // この子なら、なんて言う？
+  lines: z.record(z.string(), z.string().max(NOTE_MAX_LENGTH)),
 
   // 必須項目にするため .number({ required_error: ... }) を使用
   sleepBedtime: z.preprocess(
@@ -132,6 +134,7 @@ function toNoteFields(resident: Partial<Resident> | undefined) {
     traitNotes: { ...notes.traits } as Record<string, string>,
     people: notes.people ?? [],
     about: notes.about ?? '',
+    lines: { ...notes.lines } as Record<string, string>,
   };
 }
 
@@ -142,6 +145,7 @@ function toProfileNotes(values: ResidentFormValues, residentIds: Set<string>): P
   return parseProfileNotes({
     about: values.about,
     traits: filled(Object.entries(values.traitNotes)),
+    lines: filled(Object.entries(values.lines)),
     topics: filled((values.interests ?? []).map((item) => [item.value, item.note])),
     // 削除された住人は残さない
     people: values.people.filter((person) => residentIds.has(person.id)),
@@ -1175,6 +1179,25 @@ export function ResidentForm({
                 </FormControl>
               </FormItem>
             )}
+          </div>
+
+          {/* この子なら、なんて言う？ */}
+          <div className="space-y-2">
+            <Label>この子なら、なんて言う？（任意）</Label>
+            <div className="space-y-3">
+              {Object.entries(LINE_SITUATIONS).map(([key, situation]) => (
+                <div key={key} className="space-y-1">
+                  <Label htmlFor={`line-${key}`} className="text-sm font-normal text-muted-foreground">
+                    {situation}
+                  </Label>
+                  <Input
+                    id={`line-${key}`}
+                    maxLength={NOTE_MAX_LENGTH}
+                    {...form.register(`lines.${key}`)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* 話に出てきそうなもの */}

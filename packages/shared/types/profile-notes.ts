@@ -8,6 +8,14 @@ export const NOTE_MAX_LENGTH = 80;
 export const ABOUT_MAX_LENGTH = 400;
 export const MAX_PEOPLE = 10;
 
+/** その子の話し方をつかむために、セリフを尋ねる場面 */
+export const LINE_SITUATIONS = {
+  silly: "友達が変なことをしていたら",
+  startled: "急に驚かされたら",
+  disagree: "相手の決めたことに、賛成できないとき",
+} as const;
+export type LineSituation = keyof typeof LINE_SITUATIONS;
+
 const note = (max: number) => z.string().trim().max(max);
 
 export const profileNotesSchema = z.object({
@@ -20,6 +28,12 @@ export const profileNotesSchema = z.object({
     stubbornness: note(NOTE_MAX_LENGTH),
     activity: note(NOTE_MAX_LENGTH),
     expressiveness: note(NOTE_MAX_LENGTH),
+  }).partial().optional(),
+  /** この子なら、なんて言うか（場面ごとのセリフ） */
+  lines: z.object({
+    silly: note(NOTE_MAX_LENGTH),
+    startled: note(NOTE_MAX_LENGTH),
+    disagree: note(NOTE_MAX_LENGTH),
   }).partial().optional(),
   /** 話に出てきそうなもの（interests の単語）ごとのひとこと */
   topics: z.record(z.string(), note(NOTE_MAX_LENGTH)).optional(),
