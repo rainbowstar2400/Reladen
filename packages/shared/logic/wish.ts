@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   DAY_ROLLOVERS, DEFAULT_DAY_ROLLOVER, isSameLogicalDay, nextRollover, type DayRollover,
 } from "@repo/shared/logic/day-rollover";
+import { weatherKindEnum } from "@repo/shared/types";
 import { getJstParts } from "@repo/shared/logic/jst";
 
 export const WISH_MAX_LENGTH = 60;
@@ -32,6 +33,13 @@ export const wishInputSchema = z.object({
   dayRollover: z.enum(DAY_ROLLOVERS).default(DEFAULT_DAY_ROLLOVER),
 }).strict();
 export type WishInput = z.input<typeof wishInputSchema>;
+
+/** 試し見（開発用）の入力 */
+export const wishPreviewInputSchema = wishInputSchema
+  .omit({ dayRollover: true })
+  .extend({ weather: weatherKindEnum.optional() })
+  .strict();
+export type WishPreviewInput = z.input<typeof wishPreviewInputSchema>;
 
 /** 願い事は events に kind: "system" で残す */
 export const wishPayloadSchema = z.object({
@@ -201,6 +209,17 @@ export function pickWishTime(params: {
     }
   }
   return null;
+}
+
+/** 試し見で、今がその時間帯でないときに使う時刻（日本時間の時） */
+const PREVIEW_HOURS = { morning: 8, noon: 13, evening: 17, night: 21 } as const;
+
+/** 試し見で使う時刻。今がその時間帯なら今、そうでなければ、いちばん近い過去のその時間帯 */
+export function previewWishTime(now: Date, timing: WishTiming): Date {
+  if (timing === "any" || matchesTiming(timing, getJstParts(now).hour)) return now;
+  const minutesPastHour = now.getTime() % (60 * MINUTE_MS);
+  const hoursAgo = (getJstParts(now).hour - PREVIEW_HOURS[timing] + 24) % 24;
+  return new Date(now.getTime() - minutesPastHour - hoursAgo * 60 * MINUTE_MS);
 }
 
 /** 起こらなかったと分かる時刻。次の日になり、起こるはずだった時間帯も過ぎてから */

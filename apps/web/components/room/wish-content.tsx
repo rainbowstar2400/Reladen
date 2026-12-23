@@ -11,10 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { fetchEventById } from '@/lib/data/notifications';
 import { replaceResidentIds, useResidentNameMap, useResidents } from '@/lib/data/residents';
+import { useWorldWeather } from '@/lib/data/use-world-weather';
 import { useSync } from '@/lib/sync/use-sync';
 import { readDayRollover } from '@/lib/use-settings';
 import { parseSystemLine } from '@/lib/utils/parse-system-line';
-import { useWishes, writeWish, type WishFailure } from '@/lib/wishes/use-wishes';
+import { previewWish, useWishes, useWishTestMode, writeWish, type WishFailure } from '@/lib/wishes/use-wishes';
 import {
   hasWishedToday, WISH_MAX_LENGTH, WISH_TIMINGS, wishOutcome, type Wish, type WishTiming,
 } from '@repo/shared/logic/wish';
@@ -33,21 +34,29 @@ function formatDay(iso: string) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-async function loadLogDetail(id: string, names: Record<string, string>): Promise<LogDetail | null> {
-  const event = (await fetchEventById(id)) as EventLogStrict | null;
-  if (event?.kind !== 'conversation') return null;
-  const { participants, lines, topic, systemLine } = event.payload as ConversationEventPayload;
+type Conversation = Pick<ConversationEventPayload, 'topic' | 'lines'> & { systemLine?: string };
+
+function toLogDetail(id: string, conversation: Conversation, iso: string, names: Record<string, string>): LogDetail {
   const nameOf = (value: string) => names[value] ?? replaceResidentIds(value, names);
-  const at = new Date(event.updated_at);
+  const at = new Date(iso);
   return {
     id,
-    title: topic ?? `${nameOf(participants[0])} と ${nameOf(participants[1])} が話している。`,
+    title: conversation.topic ?? '2人が話している。',
     date: at.toLocaleDateString('ja-JP'),
     weekday: new Intl.DateTimeFormat('ja-JP', { weekday: 'short' }).format(at),
     time: at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
-    lines: lines.map((line) => ({ speaker: nameOf(line.speaker), text: replaceResidentIds(line.text, names) })),
-    system: systemLine ? parseSystemLine(systemLine, names) : [],
+    lines: conversation.lines.map((line) => ({
+      speaker: nameOf(line.speaker),
+      text: replaceResidentIds(line.text, names),
+    })),
+    system: conversation.systemLine ? parseSystemLine(conversation.systemLine, names) : [],
   };
+}
+
+async function loadLogDetail(id: string, names: Record<string, string>): Promise<LogDetail | null> {
+  const event = (await fetchEventById(id)) as EventLogStrict | null;
+  if (event?.kind !== 'conversation') return null;
+  return toLogDetail(id, event.payload as ConversationEventPayload, event.updated_at, names);
 }
 
 export function WishContent() {
@@ -57,11 +66,13 @@ export function WishContent() {
   const { data: residents = [] } = useResidents();
   const nameMap = useResidentNameMap();
   const { data: wishes = [] } = useWishes();
+  const { data: weather } = useWorldWeather();
+  const testMode = useWishTestMode();
 
   const [picked, setPicked] = useState<[string | null, string | null]>([null, null]);
   const [text, setText] = useState('');
   const [timing, setTiming] = useState<WishTiming>('any');
-  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState<'writing' | 'previewing' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [dayRollover] = useState(readDayRollover);
   const [now, setNow] = useState(() => new Date());
@@ -79,12 +90,13 @@ export function WishContent() {
   const waiting = wishes.some((w) => wishOutcome(w, now) === 'waiting');
   const usedToday = hasWishedToday(wishes, now, dayRollover);
   const [first, second] = picked;
-  const canWrite = Boolean(first && second) && text.trim().length > 0 && !sending;
+  const filled = Boolean(first && second) && text.trim().length > 0 && !busy;
+  const blocked = busy !== 'writing' && (waiting || usedToday);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canWrite || !first || !second) return;
-    setSending(true);
+    if (!filled || blocked || !first || !second) return;
+    setBusy('writing');
     setMessage(null);
     const failure = await writeWish({ participants: [first, second], text, timing, dayRollover });
     if (failure) {
@@ -96,7 +108,19 @@ export function WishContent() {
       setTiming('any');
     }
     setNow(new Date());
-    setSending(false);
+    setBusy(null);
+  };
+
+  const preview = async () => {
+    if (!filled || !first || !second) return;
+    setBusy('previewing');
+    setMessage(null);
+    const result = await previewWish({
+      participants: [first, second], text, timing, weather: weather?.current.kind,
+    });
+    if (result) setLog(toLogDetail('preview', result, result.at, nameMap));
+    else setMessage('試し見に失敗しました。もう一度試してください。');
+    setBusy(null);
   };
 
   const goHome = () => {
@@ -134,11 +158,13 @@ export function WishContent() {
         </Button>
       </div>
 
-      {!sending && (waiting || usedToday) ? (
+      {blocked && (
         <p className="rounded-2xl border border-white/55 bg-white/20 px-5 py-4 text-base" aria-live="polite">
           {waiting ? '結果が出るまで、次の願い事は書けません。' : `${dayRollover} を過ぎたら、次の願い事を書けます。`}
         </p>
-      ) : (
+      )}
+
+      {(!blocked || testMode) && (
         <form
           onSubmit={submit}
           aria-label="願い事を書く"
@@ -155,7 +181,7 @@ export function WishContent() {
                     setMessage(null);
                     setPicked((prev) => (slot === 0 ? [id, prev[1]] : [prev[0], id]));
                   }}
-                  disabled={sending}
+                  disabled={busy !== null}
                 />
                 <span>{slot === 0 ? 'と' : 'に'}</span>
               </React.Fragment>
@@ -166,14 +192,14 @@ export function WishContent() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={WISH_MAX_LENGTH}
-            disabled={sending}
+            disabled={busy !== null}
             autoComplete="off"
             placeholder="こうしてほしい"
             className="w-full rounded-[10px] border border-black/10 bg-white/70 px-3 py-2 text-base text-slate-700 placeholder:text-slate-500"
           />
           <div className="flex items-center gap-3">
             <span id="wish-timing" className="text-sm">いつごろ</span>
-            <Select value={timing} onValueChange={(v) => { setMessage(null); setTiming(v as WishTiming); }} disabled={sending}>
+            <Select value={timing} onValueChange={(v) => { setMessage(null); setTiming(v as WishTiming); }} disabled={busy !== null}>
               <SelectTrigger
                 aria-labelledby="wish-timing"
                 className="h-10 w-[130px] rounded-[10px] border border-black/10 bg-white/70 px-3 text-base text-slate-700"
@@ -186,16 +212,33 @@ export function WishContent() {
                 ))}
               </SelectContent>
             </Select>
-            <span className="flex-1 text-right text-sm" aria-live="polite">{message}</span>
+            <span className="flex-1 text-right text-sm" aria-live="polite">
+              {busy === 'previewing' ? '会話を作っています…' : message}
+            </span>
+            {testMode && (
+              <button
+                type="button"
+                disabled={!filled}
+                onClick={preview}
+                className="rounded-[10px] border border-white/60 px-4 py-1.5 text-base text-white/90 transition enabled:hover:bg-white/15 disabled:opacity-50"
+              >
+                試しに見る
+              </button>
+            )}
             <button
               type="submit"
-              disabled={!canWrite}
+              disabled={!filled || blocked}
               className="rounded-[10px] border border-black/10 bg-white/75 px-6 py-1.5 text-base font-medium text-slate-700 transition enabled:hover:bg-white/90 disabled:opacity-50"
             >
               書いておく
             </button>
           </div>
           <p className="text-sm text-white/75">起こるかもしれないし、起こらないかもしれません。</p>
+          {testMode && (
+            <p className="text-sm text-white/75">
+              「試しに見る」は開発用です。起きたときの会話をその場で作り、何も保存しません。
+            </p>
+          )}
         </form>
       )}
 

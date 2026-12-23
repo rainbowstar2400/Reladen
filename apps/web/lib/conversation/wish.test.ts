@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  hasWishedToday, isWishDue, listWishes, nothingRevealedAt, pickWishTime, wishOutcome, wishProbability, type WishTiming,
+  hasWishedToday, isWishDue, listWishes, nothingRevealedAt, pickWishTime, previewWishTime, wishOutcome, wishProbability, type WishTiming,
 } from "@repo/shared/logic/wish";
 import { isSameLogicalDay, nextRollover } from "@repo/shared/logic/day-rollover";
 import { getJstParts } from "@repo/shared/logic/jst";
@@ -151,5 +151,15 @@ describe("起こる時刻", () => {
 
   it("睡眠の設定がない住人は、いつでもよい", () => {
     expect(pickWishTime({ now, sleepProfiles: [null, {}], timing: "night" })).not.toBeNull();
+  });
+});
+
+describe("試し見の時刻", () => {
+  const now = jst("2026-12-23T18:10:00");
+  it("今がその時間帯なら今、そうでなければ、いちばん近い過去のその時間帯にする", () => {
+    expect(previewWishTime(now, "any")).toEqual(now);
+    expect(previewWishTime(now, "evening")).toEqual(now);
+    expect(getJstParts(previewWishTime(now, "night"))).toMatchObject({ day: 22, hour: 21 });
+    expect(getJstParts(previewWishTime(now, "noon"))).toMatchObject({ day: 23, hour: 13 });
   });
 });
