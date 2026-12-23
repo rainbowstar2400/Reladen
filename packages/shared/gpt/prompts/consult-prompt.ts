@@ -1,6 +1,7 @@
 // packages/shared/gpt/prompts/consult-prompt.ts
 // 相談システムのプロンプトビルダー
 
+import type { Favorability } from "@repo/shared/logic/consult";
 import type { SpeechProfile, Traits } from "@repo/shared/types/conversation-generation";
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
@@ -35,6 +36,12 @@ function formatCharacter(c: ConsultCharacter): string {
     c.notes?.about ? `この人について（書き手だけが知っている背景。本人は口にしない）: ${c.notes.about}` : null,
   ].filter(Boolean).join("\n");
 }
+
+const FEELING_LABELS: Record<Favorability, string> = {
+  positive: "聞いてよかったと思っている",
+  neutral: "まあそうだよね、と思っている",
+  negative: "分かってもらえなかった、違う、と思っている",
+};
 
 /** 相談と返事に共通の、その子らしく話すための約束 */
 const VOICE_RULES = [
@@ -78,9 +85,9 @@ export function buildThemePrompt(input: ThemePromptInput): {
   "title": "一覧に出る短い件名",
   "content": "住人のセリフ",
   "choices": [
-    { "id": "c1", "label": "管理人の返事1" },
-    { "id": "c2", "label": "管理人の返事2" },
-    { "id": "c3", "label": "管理人の返事3" }
+    { "id": "c1", "label": "管理人の返事1", "favorability": "positive" | "neutral" | "negative" },
+    { "id": "c2", "label": "管理人の返事2", "favorability": "..." },
+    { "id": "c3", "label": "管理人の返事3", "favorability": "..." }
   ]
 }
 
@@ -97,7 +104,9 @@ ${VOICE_RULES}
 ## choices
 - 管理人が実際に口にする返事を3つ。それぞれ8〜25文字
 - 3つとも、質問への答えとして成り立つようにし、向き合い方を変える（具体的に答える・聞き返す・別の見方をする・軽く受け流す、など）
-- 良い返事から悪い返事へと並べない。説教や、立派な励ましにしない
+- 説教や、立派な励ましにしない
+- favorability は、その返事が**この人にとって**どうだったか（画面には出ない）。世間的に正しい返事かどうかではなく、この人の性格や、本当は何を気にしているかで決める。優しい返事でも、この人には照れくさい・踏み込みすぎ・的外れなら positive にしない
+- positive と、positive でないものを、それぞれ1つ以上入れる。どれも普通に口にしそうな返事にし、文面を見ただけで外れと分かる冷たい返事は書かない
 
 JSON以外の出力は一切不要`;
 
@@ -118,13 +127,15 @@ export type ReplyPromptInput = {
   trustBandTone: string;
   consultContent: string;
   selectedChoiceLabel: string;
+  /** 相談を作ったときに決めた、この返事の響き方 */
+  favorability?: Favorability;
 };
 
 export function buildReplyPrompt(input: ReplyPromptInput): {
   system: string;
   user: string;
 } {
-  const { character, trustBandTone, consultContent, selectedChoiceLabel } = input;
+  const { character, trustBandTone, consultContent, selectedChoiceLabel, favorability } = input;
 
   const system = `あなたは、住人たちの暮らしを描く作家です。管理人の返事を聞いた住人が、最後に返すひとことを書いてください。
 
@@ -152,7 +163,7 @@ JSON以外の出力は一切不要`;
 管理人への態度: ${trustBandTone}
 
 この人が言ったこと: 「${consultContent}」
-管理人の返事: 「${selectedChoiceLabel}」`;
+管理人の返事: 「${selectedChoiceLabel}」${favorability ? `\nこの人の本心: ${FEELING_LABELS[favorability]}（はっきり口に出すとは限らない）` : ""}`;
 
   return { system, user };
 }

@@ -84,6 +84,26 @@ export function calcTrustDelta(params: {
   return Math.round(baseDelta * modifier);
 }
 
+/**
+ * 日常相談の選択肢を整える。並びから当たりが読めないように混ぜる。
+ * 響き方が全部同じ側に偏ったときは決めておかず、回答のあとの判定に任せる
+ */
+export function arrangeConsultChoices<T extends { label: string; favorability?: Favorability }>(
+  choices: T[],
+  random: () => number = Math.random,
+) {
+  const positives = choices.filter((c) => c.favorability === 'positive').length;
+  const balanced = positives > 0 && positives < choices.length;
+  return choices
+    .map((choice) => ({ choice, order: random() }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ choice }, index) => ({
+      id: `c${index + 1}`,
+      label: choice.label,
+      ...(balanced && choice.favorability ? { favorability: choice.favorability } : {}),
+    }));
+}
+
 // ---------------------------------------------------------------------------
 // カテゴリ・シード（信頼度帯別の重み付き抽選）
 // ---------------------------------------------------------------------------

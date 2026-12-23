@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { env } from "@/env";
 import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
+import { arrangeConsultChoices } from "@repo/shared/logic/consult";
 import {
   buildThemePrompt,
   buildReplyPrompt,
@@ -78,7 +79,7 @@ export async function generateConsultTheme(
     // choices が 3 件でない場合の補正
     if (parsed.data.choices.length !== 3) return FALLBACK_THEMES[0];
 
-    return parsed.data;
+    return { ...parsed.data, choices: arrangeConsultChoices(parsed.data.choices) };
   } catch (error) {
     console.warn("[generateConsultTheme] GPT call failed, using fallback.", error);
     return FALLBACK_THEMES[0];

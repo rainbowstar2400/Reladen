@@ -15,6 +15,7 @@ export const consultThemeOutputSchema = z.object({
       z.object({
         id: z.string(),
         label: z.string(),
+        favorability: z.enum(["positive", "neutral", "negative"]).optional(),
       }),
     )
     .length(3)
@@ -39,8 +40,9 @@ export const consultThemeJsonSchema = {
           properties: {
             id: { type: "string" as const },
             label: { type: "string" as const },
+            favorability: { type: "string" as const, enum: ["positive", "neutral", "negative"] },
           },
-          required: ["id", "label"],
+          required: ["id", "label", "favorability"],
           additionalProperties: false,
         },
       },

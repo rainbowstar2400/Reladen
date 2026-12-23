@@ -92,14 +92,6 @@ export async function POST(
     const traits = resident.traits ?? {};
     const { trust, tone: trustBandTone } = getTrust(resident);
 
-    // GPT 返答生成
-    const replyResult = await generateConsultReply({
-      character: await loadConsultCharacter(resident),
-      trustBandTone,
-      consultContent: consultPayload.content ?? "",
-      selectedChoiceLabel: selectedChoice.label,
-    });
-
     // 判定基準は「選択肢定義の favorability」を正とする
     const selectedFavorability =
       selectedChoice?.favorability === "positive" ||
@@ -107,6 +99,16 @@ export async function POST(
       selectedChoice?.favorability === "negative"
         ? selectedChoice.favorability
         : undefined;
+
+    // GPT 返答生成
+    const replyResult = await generateConsultReply({
+      character: await loadConsultCharacter(resident),
+      trustBandTone,
+      consultContent: consultPayload.content ?? "",
+      selectedChoiceLabel: selectedChoice.label,
+      favorability: selectedFavorability,
+    });
+
     const favorability = (selectedFavorability ?? replyResult.favorability ?? "neutral") as Favorability;
     const trustDelta = calcTrustDelta({
       favorability,

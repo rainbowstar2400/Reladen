@@ -4,14 +4,19 @@ import { useEffect, useState } from 'react';
 import { listLocal } from '@/lib/db-local';
 import type { Resident } from '@/types';
 
+type Choice = { id: string; label: string; favorability?: string };
+
 type Variant = {
   quality: string;
   title: string;
   content: string;
-  choices: { id: string; label: string }[];
+  choices: Choice[];
   reply?: string;
   picked?: string;
 };
+
+/** 答えたあとにだけ見せる、裏で決めてあった響き方 */
+const FEELINGS: Record<string, string> = { positive: '（嬉しい）', neutral: '（まあまあ）', negative: '（違う…）' };
 
 async function request(body: unknown) {
   const res = await fetch('/api/consults/preview', {
@@ -58,11 +63,11 @@ export default function ConsultPreviewPage() {
     setVariants(result.variants);
   });
 
-  const answer = (variant: Variant, choice: string) => run(async () => {
+  const answer = (variant: Variant, choice: Choice) => run(async () => {
     const { reply } = await request({
-      residentId, answer: { quality: variant.quality, content: variant.content, choice },
+      residentId, answer: { quality: variant.quality, content: variant.content, choice: choice.label, favorability: choice.favorability },
     });
-    setVariants((rows) => rows.map((v) => (v.quality === variant.quality ? { ...v, reply, picked: choice } : v)));
+    setVariants((rows) => rows.map((v) => (v.quality === variant.quality ? { ...v, reply, picked: choice.label } : v)));
   });
 
   return (
@@ -101,10 +106,11 @@ export default function ConsultPreviewPage() {
                   key={c.id}
                   type="button"
                   disabled={busy}
-                  onClick={() => answer(v, c.label)}
+                  onClick={() => answer(v, c)}
                   className={`block w-full rounded border px-3 py-2 text-left disabled:opacity-60 ${v.picked === c.label ? 'border-slate-800 bg-slate-100' : 'border-slate-300'}`}
                 >
                   {c.label}
+                  {v.picked && c.favorability && <span className="ml-2 text-xs text-slate-500">{FEELINGS[c.favorability]}</span>}
                 </button>
               ))}
             </div>

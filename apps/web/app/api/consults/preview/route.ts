@@ -11,6 +11,7 @@ const bodySchema = z.object({
     quality: z.enum(CONSULT_QUALITIES),
     content: z.string().min(1).max(300),
     choice: z.string().min(1).max(100),
+    favorability: z.enum(['positive', 'neutral', 'negative']).optional(),
   }).optional(),
 });
 
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
     if (answer) {
       return NextResponse.json(await generateConsultReply({
         character, trustBandTone, consultContent: answer.content, selectedChoiceLabel: answer.choice,
+        favorability: answer.favorability,
       }, answer.quality));
     }
     const material = await loadConsultMaterial(resident);

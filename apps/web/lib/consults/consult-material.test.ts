@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildReplyPrompt, buildThemePrompt } from "@repo/shared/gpt/prompts/consult-prompt";
-import { pickConsultMaterial } from "@repo/shared/logic/consult";
+import { arrangeConsultChoices, pickConsultMaterial } from "@repo/shared/logic/consult";
 
 const base = {
   interests: ["星"],
@@ -46,5 +46,25 @@ describe("相談のプロンプト", () => {
   it("返事では、続きを約束させない", () => {
     const { system } = buildReplyPrompt({ character, trustBandTone: "好意的", consultContent: "x", selectedChoiceLabel: "y" });
     expect(system).toContain("続きを約束しない");
+  });
+});
+
+describe("arrangeConsultChoices", () => {
+  const make = (...values: ("positive" | "neutral" | "negative")[]) =>
+    values.map((favorability, i) => ({ id: "x", label: `返事${i}`, favorability }));
+
+  it("並びを混ぜて番号を振り直し、響き方は返事と一緒に動かす", () => {
+    const orders = [0.9, 0.1, 0.5];
+    expect(arrangeConsultChoices(make("positive", "neutral", "negative"), () => orders.shift() ?? 0)).toEqual([
+      { id: "c1", label: "返事1", favorability: "neutral" },
+      { id: "c2", label: "返事2", favorability: "negative" },
+      { id: "c3", label: "返事0", favorability: "positive" },
+    ]);
+  });
+
+  it("全部が嬉しい、または全部が嬉しくないときは、決めておかない", () => {
+    for (const choices of [make("positive", "positive", "positive"), make("neutral", "negative", "neutral")]) {
+      expect(arrangeConsultChoices(choices).every((c) => !("favorability" in c))).toBe(true);
+    }
   });
 });
