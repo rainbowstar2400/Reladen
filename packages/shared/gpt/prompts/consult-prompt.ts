@@ -2,6 +2,7 @@
 // 相談システムのプロンプトビルダー
 
 import type { Traits } from "@repo/shared/types/conversation-generation";
+import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import { formatTraitDescriptions, formatMbtiDescription } from "./trait-descriptions";
 
 // ---------------------------------------------------------------------------
@@ -15,6 +16,7 @@ type CharacterInfo = {
   mbti?: string | null;
   traits: Partial<Traits>;
   speechProfileSummary?: string | null;
+  notes?: ProfileNotes;
 };
 
 // ---------------------------------------------------------------------------
@@ -57,13 +59,16 @@ export function buildThemePrompt(input: ThemePromptInput): {
 - 相談は「ちょっと深いけど重すぎない」程度の深さ
 - JSON以外の出力は一切不要`;
 
-  const traitDesc = formatTraitDescriptions(c.traits);
+  const traitDesc = formatTraitDescriptions(c.traits, c.notes?.traits);
   const mbtiDesc = c.mbti ? formatMbtiDescription(c.mbti) : null;
   const recentPart =
     recentSummaries.length > 0
       ? `\n最近の出来事（参考程度）:\n${recentSummaries.map((s) => `- ${s}`).join("\n")}`
       : "";
-  const speechPart = c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : "";
+  const speechPart = [
+    c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : null,
+    c.notes?.about ? `この人について（背景。そのまま書かず、言葉選びに出す）: ${c.notes.about}` : null,
+  ].filter(Boolean).join("\n");
 
   const user = `キャラクター: ${c.name}${c.gender ? `（${c.gender}）` : ""}${c.age ? `、${c.age}歳` : ""}
 性格: ${traitDesc}${mbtiDesc ? `\nMBTI: ${mbtiDesc}` : ""}
@@ -113,8 +118,11 @@ export function buildReplyPrompt(input: ReplyPromptInput): {
   - negative: がっかり・不満・納得いかない
 - JSON以外の出力は一切不要`;
 
-  const traitDesc = formatTraitDescriptions(c.traits);
-  const speechPart = c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : "";
+  const traitDesc = formatTraitDescriptions(c.traits, c.notes?.traits);
+  const speechPart = [
+    c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : null,
+    c.notes?.about ? `この人について（背景。そのまま書かず、言葉選びに出す）: ${c.notes.about}` : null,
+  ].filter(Boolean).join("\n");
 
   const user = `キャラクター: ${c.name}
 性格: ${traitDesc}

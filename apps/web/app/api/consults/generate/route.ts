@@ -1,6 +1,7 @@
 // apps/web/app/api/consults/generate/route.ts
 // 相談生成 API: キャラ情報からGPTで相談テーマを生成し、event + notification を作成
 
+import { parseProfileNotes } from '@repo/shared/types/profile-notes';
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -121,6 +122,7 @@ export async function POST(req: Request) {
           age: resident.age,
           mbti: resident.mbti,
           traits,
+          notes: parseProfileNotes(resident.profile_notes),
           speechProfileSummary: speechSummary,
         },
         trustBandTone: TRUST_BAND_TONE[trustBand],
@@ -172,6 +174,7 @@ export async function POST(req: Request) {
           age: resident.age,
           mbti: resident.mbti,
           traits,
+          notes: parseProfileNotes(resident.profile_notes),
           speechProfileSummary: speechSummary,
         },
         trustBandTone: TRUST_BAND_TONE[trustBand],

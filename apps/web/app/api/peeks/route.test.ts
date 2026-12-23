@@ -113,6 +113,7 @@ describe('POST /api/peeks', () => {
         mbti: 'INFP',
         traits: { empathy: 4 },
         interests: ['読書'],
+        notes: {},
       },
       environment: {
         timeOfDay: '朝',

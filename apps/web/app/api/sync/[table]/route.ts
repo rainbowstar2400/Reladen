@@ -369,12 +369,12 @@ const RESIDENTS_ALLOWED = new Set([
   'id', 'name', 'updated_at', 'deleted', 'owner_id',
   'mbti', 'traits', 'speech_preset', 'gender', 'age',
   'birthday', 'occupation', 'first_person', 'interests', 'sleep_profile',
-  'trust_to_player', 'nickname_tendency'
+  'trust_to_player', 'nickname_tendency', 'profile_notes'
 ]);
 
 // relations の許可カラム
 const RELATIONS_ALLOWED = new Set([
-  'id', 'a_id', 'b_id', 'type', 'updated_at', 'deleted', 'owner_id', 'family_sub_type'
+  'id', 'a_id', 'b_id', 'type', 'updated_at', 'deleted', 'owner_id', 'family_sub_type', 'about'
 ]);
 
 // feelings の許可カラム

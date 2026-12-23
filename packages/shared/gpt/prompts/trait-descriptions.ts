@@ -64,6 +64,8 @@ export function traitTier(value: number): TraitTier {
 
 export function formatTraitDescriptions(
   traits: Partial<Record<TraitKey, number>> | null | undefined,
+  /** 作者が書いた、その子の場合の表れ方。あれば既定の説明の代わりに使う */
+  notes: Partial<Record<TraitKey, string>> = {},
 ): string {
   if (!traits || typeof traits !== "object") {
     return "行動特性: 特筆すべき偏りなし（平均的）";
@@ -76,7 +78,10 @@ export function formatTraitDescriptions(
       ? traits[key as TraitKey]!
       : 3;
     const tier = traitTier(value);
-    if (tier !== "neutral") {
+    const note = notes[key as TraitKey];
+    if (note) {
+      lines.push(`${entry.label}: ${note}`);
+    } else if (tier !== "neutral") {
       lines.push(`${entry.label}(${value}/5): ${entry[tier]}`);
     }
   }

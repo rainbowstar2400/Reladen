@@ -33,6 +33,8 @@ import { useFormDirty } from '@/components/providers/FormDirtyProvider';
 import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
 import { Loader2 } from 'lucide-react';
+import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
+import { ABOUT_MAX_LENGTH, MAX_PEOPLE, NOTE_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
 
 // === フォーム内で使う選択肢（まずは固定配列で運用） ===
@@ -94,7 +96,14 @@ const residentFormSchema = z.object({
     z.number().int().min(1).max(31).optional()
   ),
 
-  interests: z.array(z.object({ value: z.string() })).optional(),
+  // 話に出てきそうなもの（単語）と、そのひとこと
+  interests: z.array(z.object({ value: z.string(), note: z.string().max(NOTE_MAX_LENGTH) })).optional(),
+  // 性格の数字が、この子の場合どう表に出るか
+  traitNotes: z.record(z.string(), z.string().max(NOTE_MAX_LENGTH)),
+  // 話によく出てきそうな人
+  people: z.array(z.object({ id: z.string(), note: z.string().max(NOTE_MAX_LENGTH) })).max(MAX_PEOPLE),
+  // この子について
+  about: z.string().max(ABOUT_MAX_LENGTH),
 
   // 必須項目にするため .number({ required_error: ... }) を使用
   sleepBedtime: z.preprocess(
@@ -108,6 +117,36 @@ const residentFormSchema = z.object({
 });
 
 type ResidentFormValues = z.infer<typeof residentFormSchema>;
+
+/** 数字だけのときの、会話での出方の説明 */
+function describeTrait(key: keyof typeof TRAIT_LABELS, value: number): string {
+  const tier = traitTier(value);
+  return tier === 'neutral' ? '（ふつう）' : TRAIT_BEHAVIOR_MAP[key][tier];
+}
+
+/** 保存された値から、補足の欄の初期値を作る */
+function toNoteFields(resident: Partial<Resident> | undefined) {
+  const notes = parseProfileNotes(resident?.profile_notes);
+  return {
+    interests: resident?.interests?.map((value) => ({ value, note: notes.topics?.[value] ?? '' })) ?? [],
+    traitNotes: { ...notes.traits } as Record<string, string>,
+    people: notes.people ?? [],
+    about: notes.about ?? '',
+  };
+}
+
+/** 空の欄を除いて、保存する形にする */
+function toProfileNotes(values: ResidentFormValues, residentIds: Set<string>): ProfileNotes {
+  const filled = (entries: [string, string][]) =>
+    Object.fromEntries(entries.map(([key, note]) => [key, note.trim()]).filter(([, note]) => note));
+  return parseProfileNotes({
+    about: values.about,
+    traits: filled(Object.entries(values.traitNotes)),
+    topics: filled((values.interests ?? []).map((item) => [item.value, item.note])),
+    // 削除された住人は残さない
+    people: values.people.filter((person) => residentIds.has(person.id)),
+  });
+}
 
 // Relation_Sim の defaultAffections に相当
 const defaultScores: Record<RelationType, number> = {
@@ -127,6 +166,7 @@ const DEFAULT_TEMP_RELATION: TempRelationData = {
   feelingScoreFrom: 30,
   nicknameTo: '',
   nicknameFrom: '',
+  about: '',
 };
 
 // tempRelations
@@ -140,7 +180,8 @@ const hasRelationChanges = (relation?: TempRelationData) => {
     relation.feelingScoreTo !== DEFAULT_TEMP_RELATION.feelingScoreTo ||
     relation.feelingScoreFrom !== DEFAULT_TEMP_RELATION.feelingScoreFrom ||
     relation.nicknameTo.trim().length > 0 ||
-    relation.nicknameFrom.trim().length > 0
+    relation.nicknameFrom.trim().length > 0 ||
+    Boolean(relation.about?.trim())
   );
 };
 
@@ -248,9 +289,7 @@ export function ResidentForm({
   const defaultOccPreset = findPresetById(formDefaultValues?.occupation);
   const defaultFpPreset = findPresetById(formDefaultValues?.firstPerson);
 
-  const form = useForm<ResidentFormValues>({
-    resolver: zodResolver(residentFormSchema),
-    defaultValues: useMemo(() => {
+  const initialValues = useMemo(() => {
       const traitsObj =
         formDefaultValues?.traits && typeof formDefaultValues.traits === 'object'
           ? (formDefaultValues.traits as any)
@@ -282,7 +321,7 @@ export function ResidentForm({
         isSpeechPresetManaged: false,
         isOccupationManaged: false,
         isFirstPersonManaged: false,
-        interests: formDefaultValues?.interests?.map(val => ({ value: val })) ?? [],
+        ...toNoteFields(formDefaultValues),
 
         birthMonth: isNaN(birthMonthNum as number) ? undefined : birthMonthNum,
         birthDay: isNaN(birthDayNum as number) ? undefined : birthDayNum,
@@ -291,8 +330,20 @@ export function ResidentForm({
         sleepWakeTime: timeToHour(currentSleepProfile.baseWakeTime),
       };
       // 依存配列にプリセットのロード状態を追加
-    }, [formDefaultValues, defaultSpeechPreset, defaultOccPreset, defaultFpPreset]),
+    }, [formDefaultValues, defaultSpeechPreset, defaultOccPreset, defaultFpPreset]);
+
+  const form = useForm<ResidentFormValues>({
+    resolver: zodResolver(residentFormSchema),
+    defaultValues: initialValues,
   });
+
+  // 口調・一人称・職業は、プリセットを読み込むまで名前が分からない。読み込めたら、編集前に限り入れ直す
+  const { reset: resetForm, formState: { isDirty: isEdited } } = form;
+  useEffect(() => {
+    if (!isLoadingPresets && !isEdited) resetForm(initialValues);
+    // 編集を始めたあとや、保存で値が変わったときには動かさない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoadingPresets, resetForm]);
 
   // ローカルの isDirty 状態を取得
   const { isDirty: isFormDirty } = form.formState;
@@ -443,6 +494,7 @@ export function ResidentForm({
       initial[targetId] = {
         relationType: relation?.type ?? 'none',
         familySubType: (relation as any)?.family_sub_type ?? null,
+        about: relation?.about ?? '',
 
         feelingLabelTo: feelingTo?.label ?? DEFAULT_TEMP_RELATION.feelingLabelTo,
         feelingScoreTo: feelingTo?.score ?? DEFAULT_TEMP_RELATION.feelingScoreTo,
@@ -563,7 +615,9 @@ export function ResidentForm({
 
       gender,
       age: typeof values.age === 'number' ? values.age : undefined,
-      interests: interests.length > 0 ? interests : undefined,
+      // 全部消したことも保存するため、空でも送る
+      interests,
+      profile_notes: toProfileNotes(values, new Set(otherResidents.map((other) => other.id))),
       birthday: birthday,
       ...(sleepProfile ? { sleepProfile } : {}),
     };
@@ -616,7 +670,7 @@ export function ResidentForm({
       isFirstPersonManaged: false,
 
       // DB の型からフォームの型へ
-      interests: saved.interests?.map(val => ({ value: val })) ?? [],
+      ...toNoteFields(saved),
 
       birthMonth: isNaN(resetBirthMonth as number) ? undefined : resetBirthMonth,
       birthDay: isNaN(resetBirthDay as number) ? undefined : resetBirthDay,
@@ -637,9 +691,19 @@ export function ResidentForm({
     control: form.control,
     name: "interests",
   });
+  const people = useFieldArray({ control: form.control, name: 'people', keyName: 'key' });
+  const watchTraits = form.watch('traits');
+  const watchPeople = form.watch('people');
 
   // 新しく追加する興味・関心の入力値を管理
   const [newInterest, setNewInterest] = useState('');
+  const addInterest = () => {
+    const value = newInterest.trim();
+    if (!value) return;
+    // 同じ単語が2つあると、ひとことがどちらのものか分からなくなる
+    if (!form.getValues('interests')?.some((item) => item.value === value)) append({ value, note: '' });
+    setNewInterest('');
+  };
 
   // 3つのプリセットすべての状態を監視
   const watchSpeechPreset = form.watch('speechPreset');
@@ -1113,42 +1177,46 @@ export function ResidentForm({
             )}
           </div>
 
-          {/* 興味関心（カンマ区切り） */}
+          {/* 話に出てきそうなもの */}
           <div className="space-y-2">
-            <FormLabel>興味・関心</FormLabel>
-            {/* 追加用の入力フィールドとボタン */}
+            <Label htmlFor="new-interest">話に出てきそうなもの</Label>
+            <p className="text-xs text-muted-foreground">
+              好きなものでなくても構いません。無理に埋めず、この子の話に出てきそうなものだけを。ひとことは空でも大丈夫です。
+            </p>
             <div className="flex gap-2">
               <Input
-                placeholder="例：音楽"
+                id="new-interest"
+                placeholder="例：イヤホン"
                 value={newInterest}
                 onChange={(e) => setNewInterest(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newInterest) {
-                    e.preventDefault();
-                    append({ value: newInterest });
-                    setNewInterest('');
-                  }
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  addInterest();
                 }}
               />
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={!newInterest}
-                onClick={() => {
-                  if (newInterest) {
-                    append({ value: newInterest });
-                    setNewInterest('');
-                  }
-                }}
-              >
+              <Button type="button" variant="secondary" disabled={!newInterest.trim()} onClick={addInterest}>
                 追加
               </Button>
             </div>
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className="space-y-2 pt-1">
               {fields.map((field, index) => (
-                <div key={field.id} className="flex items-center gap-1 rounded-full bg-white/15 border border-white/25 px-3 py-1 text-sm">
-                  <span>{field.value}</span>
-                  <button type="button" onClick={() => remove(index)} className="ml-1 font-bold text-white/50 hover:text-red-400">
+                <div key={field.id} className="flex items-center gap-2">
+                  <span className="w-28 shrink-0 truncate rounded-full border border-white/25 bg-white/15 px-3 py-1 text-center text-sm">
+                    {field.value}
+                  </span>
+                  <Input
+                    aria-label={`${field.value}のひとこと`}
+                    placeholder="例：音楽のためではなく、周りの音を消すため"
+                    maxLength={NOTE_MAX_LENGTH}
+                    {...form.register(`interests.${index}.note`)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`${field.value}を外す`}
+                    onClick={() => remove(index)}
+                    className="px-1 font-bold text-white/50 hover:text-red-400"
+                  >
                     ×
                   </button>
                 </div>
@@ -1156,6 +1224,59 @@ export function ResidentForm({
             </div>
             <FormMessage />
           </div>
+
+          {/* 話によく出てきそうな人 */}
+          {otherResidents.length > 0 && (
+            <div className="space-y-2">
+              <Label>話によく出てきそうな人</Label>
+              <p className="text-xs text-muted-foreground">
+                この子から見て、どんな相手かを書けます。
+              </p>
+              <Select
+                value=""
+                onValueChange={(id) => people.append({ id, note: '' })}
+                disabled={watchPeople.length >= MAX_PEOPLE}
+              >
+                <SelectTrigger className="w-[300px]" aria-label="話によく出てきそうな人を追加">
+                  <SelectValue placeholder="（住人を選んで追加）" />
+                </SelectTrigger>
+                <SelectContent>
+                  {otherResidents
+                    .filter((other) => !watchPeople.some((person) => person.id === other.id))
+                    .map((other) => (
+                      <SelectItem key={other.id} value={other.id}>{other.name}</SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              <div className="space-y-2 pt-1">
+                {people.fields.map((person, index) => {
+                  const name = otherResidents.find((other) => other.id === person.id)?.name;
+                  if (!name) return null;
+                  return (
+                    <div key={person.key} className="flex items-center gap-2">
+                      <span className="w-28 shrink-0 truncate rounded-full border border-white/25 bg-white/15 px-3 py-1 text-center text-sm">
+                        {name}
+                      </span>
+                      <Input
+                        aria-label={`${name}へのひとこと`}
+                        placeholder="例：ほっとけない親友"
+                        maxLength={NOTE_MAX_LENGTH}
+                        {...form.register(`people.${index}.note`)}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`${name}を外す`}
+                        onClick={() => people.remove(index)}
+                        className="px-1 font-bold text-white/50 hover:text-red-400"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 活動傾向 */}
@@ -1241,12 +1362,48 @@ export function ResidentForm({
                         </FormControl>
                       </div>
                     </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`trait-note-${key}`} className="text-xs font-normal text-muted-foreground">
+                        会話では、こんなふうに出ます（違えば書き換えられます）
+                      </Label>
+                      <Input
+                        id={`trait-note-${key}`}
+                        className="text-sm"
+                        maxLength={NOTE_MAX_LENGTH}
+                        placeholder={describeTrait(key, watchTraits?.[key] ?? DEFAULT_TRAITS[key])}
+                        {...form.register(`traitNotes.${key}`)}
+                      />
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             ))}
           </div>
+
+          {/* この子について */}
+          <FormField
+            control={form.control}
+            name="about"
+            render={({ field }) => (
+              <FormItem>
+                <Label htmlFor="resident-about">この子について</Label>
+                <p className="text-xs text-muted-foreground">
+                  上の欄では表せない、でもこれがないとこの子にならないことを。会話での言葉選びや反応に影響します。
+                </p>
+                <FormControl>
+                  <Textarea
+                    id="resident-about"
+                    rows={3}
+                    maxLength={ABOUT_MAX_LENGTH}
+                    placeholder="例：平気なふりをするが、親友には見抜かれている"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
           {/* --- MBTI（診断 または手動で選択） --- */}
           <FormField
@@ -1452,6 +1609,19 @@ export function ResidentForm({
                         </Select>
                       </div>
                     )}
+
+                    {/* この2人について */}
+                    <div className="space-y-2">
+                      <Label htmlFor={`about-${target.id}`}>この2人について</Label>
+                      <Textarea
+                        id={`about-${target.id}`}
+                        rows={2}
+                        maxLength={ABOUT_MAX_LENGTH}
+                        placeholder="例：中学からの付き合い。2人だけの記念日がある"
+                        value={currentRel.about ?? ''}
+                        onChange={(e) => handleRelationChange(target.id, 'about', e.target.value)}
+                      />
+                    </div>
 
                     {/*  好感度と呼び方を縦二段組にする Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-8">

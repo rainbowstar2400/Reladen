@@ -1,3 +1,4 @@
+import { ABOUT_MAX_LENGTH, profileNotesSchema } from './profile-notes';
 import { z } from 'zod';
 
 // === Resident の拡張で使う列挙 ===
@@ -71,7 +72,11 @@ export const residentSchema = baseEntitySchema.extend({
 
   firstPerson: z.string().uuid().optional(),
 
+  // 話に出てきそうなもの（好きなものとは限らない）。話題選びのルールが見る単語
   interests: z.array(z.string()).max(20).optional(),
+
+  // 数字や単語では表せないことを補う文
+  profile_notes: profileNotesSchema.nullable().optional(),
 
   sleepProfile: sleepProfileSchema.optional(),
 
@@ -84,6 +89,7 @@ export const relationSchema = baseEntitySchema.extend({
   b_id: z.string().uuid(),
   type: z.enum(['none', 'acquaintance', 'friend', 'best_friend', 'lover', 'family']),
   family_sub_type: z.string().nullable().optional(), // F-3: 家族種別（兄/姉/父/母等）
+  about: z.string().max(ABOUT_MAX_LENGTH).nullable().optional(), // この2人について
 });
 
 export const DEFAULT_FEELING_SCORE = 30;
@@ -235,6 +241,7 @@ export type PlayerProfile = z.infer<typeof playerProfileSchema>;
 export * from './conversation';
 export * from './conversation-generation';
 export * from './base';
+export * from './profile-notes';
 
 export type RelationType = z.infer<typeof relationSchema>['type'];
 export type FeelingLabel = z.infer<typeof feelingSchema>['label'];
@@ -246,6 +253,7 @@ export type TempRelationData = {
   // relations テーブル
   relationType: RelationType;
   familySubType?: string | null; // F-3: 家族種別（type='family'時のみ）
+  about?: string; // この2人について
   // feelings テーブル
   feelingLabelTo: FeelingLabel;
   feelingScoreTo: number;

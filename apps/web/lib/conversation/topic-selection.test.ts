@@ -225,3 +225,34 @@ describe("topic-selection scoring rules", () => {
     expect(pickCandidateBySource(result.candidates, "continuation").score).toBeCloseTo(8.5);
   });
 });
+
+describe("話によく出てきそうな人", () => {
+  const withPeople = (overrides: Partial<TopicSelectionInput> = {}, ids = [C_ID]) => {
+    const input = createInput({ nameMap: new Map([[C_ID, "C"], [B_ID, "B"]]), ...overrides });
+    input.characterA.people = ids.map((id) => ({ id, note: "ほっとけない" }));
+    return input;
+  };
+  const pickPerson = (input: TopicSelectionInput) => {
+    // 第三者の話題に当たるまで引く
+    for (let i = 0; i < 2000; i += 1) {
+      const { selected } = selectTopic(
+        { ...input, relation: { ...input.relation, type: "best_friend" } }, input.characterA, input.characterB,
+      );
+      if (selected.source === "third_party") return selected;
+    }
+    return null;
+  };
+
+  it("近況を知らなくても話題になり、主導者から見た姿と、相手が知っている人かを伝える", () => {
+    const input = withPeople({ basicsById: new Map([[C_ID, "18歳・男性"]]) });
+    expect(pickPerson(input)?.thirdPartyContext).toEqual({
+      characterName: "C", knownFacts: [], listenerKnowsCharacter: false, basics: "18歳・男性", initiatorView: "ほっとけない",
+    });
+    input.acquaintances = { [B_ID]: [C_ID] };
+    expect(pickPerson(input)?.thirdPartyContext?.listenerKnowsCharacter).toBe(true);
+  });
+
+  it("会話の相手本人と、もういない住人は、第三者の話題にしない", () => {
+    expect(pickPerson(withPeople({}, [B_ID, KNOWLEDGE_ID]))).toBeNull();
+  });
+});

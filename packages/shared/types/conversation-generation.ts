@@ -102,6 +102,10 @@ export const selectedTopicSchema = z.object({
     characterName: z.string(),
     knownFacts: z.array(z.string()),
     listenerKnowsCharacter: z.boolean(),
+    /** 年齢など、その人の基本情報 */
+    basics: z.string().optional(),
+    /** 主導者から見たその人 */
+    initiatorView: z.string().optional(),
   }).optional(),
 });
 export type SelectedTopic = z.infer<typeof selectedTopicSchema>;

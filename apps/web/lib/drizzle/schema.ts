@@ -63,6 +63,7 @@ export const residents = pgTable('residents', {
   occupation: uuid('occupation').references(() => presets.id, { onDelete: 'set null' }),
   firstPerson: uuid('first_person').references(() => presets.id, { onDelete: 'set null' }),
   interests: jsonb('interests'),
+  profileNotes: jsonb('profile_notes'), // 数字や単語では表せないことを補う文
   sleepProfile: jsonb('sleep_profile'),
   nicknameTendency: nicknameTendencyEnum('nickname_tendency').default('san'),
 
@@ -81,6 +82,7 @@ export const relations = pgTable(
     bId: uuid('b_id').notNull(), // 参照先 (将来的に residents.id を参照)
     type: relationTypeEnum('type').notNull().default('none'), // 関係性
     familySubType: text('family_sub_type'), // F-3: 家族種別（兄/姉/父/母等）。type='family'時のみ使用
+    about: text('about'), // この2人について
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     deleted: boolean('deleted').notNull().default(false),
     ownerId: uuid('owner_id'),
