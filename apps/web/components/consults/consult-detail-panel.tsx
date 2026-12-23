@@ -7,7 +7,6 @@ import { X, Check } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { PLAYER_CALL_MAX_LENGTH } from '@repo/shared/types/profile-notes'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useConsultPresenceLock } from '@/lib/consults/use-consult-presence-lock'
 
 type Line = { speaker: string; text: string }
@@ -122,6 +121,32 @@ export function ConsultDetailPanelContent({
           {data.choices.map((c) => {
             const isCommitted = chosenForHighlight === c.id
             const isPicked = picked === c.id
+            // 自分で書く選択肢は、パネルの中に入力欄を置く。触れたら選んだことにする
+            if (c.input && !answered) {
+              return (
+                <label
+                  key={c.id}
+                  className={[
+                    'flex w-full items-center gap-2 rounded-md border border-slate-300/80 bg-white/40 px-3 py-1.5 text-sm text-slate-700 transition',
+                    blockedByLock ? 'cursor-not-allowed' : 'cursor-text hover:bg-white/55',
+                    isPicked ? 'ring-2 ring-ring' : '',
+                  ].join(' ')}
+                >
+                  <input
+                    type="text"
+                    aria-label="呼んでほしい呼び方"
+                    className="min-w-0 flex-1 border-0 border-b border-slate-400/70 bg-transparent px-1 py-0.5 text-slate-700 outline-none placeholder:text-slate-400"
+                    placeholder="自分で決める"
+                    maxLength={PLAYER_CALL_MAX_LENGTH}
+                    disabled={blockedByLock}
+                    value={text}
+                    onFocus={() => setPicked(c.id)}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                  <span className="shrink-0">{c.label}</span>
+                </label>
+              )
+            }
             return (
               <button
                 key={c.id}
@@ -152,18 +177,6 @@ export function ConsultDetailPanelContent({
               </button>
             )
           })}
-
-          {!answered && needsText && (
-            <Input
-              aria-label="呼んでほしい呼び方"
-              placeholder="呼んでほしい呼び方"
-              className="border-slate-300 bg-white/70 text-slate-700 placeholder:text-slate-400"
-              maxLength={PLAYER_CALL_MAX_LENGTH}
-              value={text}
-              autoFocus
-              onChange={(e) => setText(e.target.value)}
-            />
-          )}
 
           {/* 回答ボタン：未確定時のみ表示。未選択なら無効 */}
           {!answered && (

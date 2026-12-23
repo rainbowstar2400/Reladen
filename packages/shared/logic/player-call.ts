@@ -16,7 +16,7 @@ export function buildPlayerCallChoices(suggestion: string): PlayerCallChoice[] {
   return [
     { id: 'suggested', label: `「${suggestion}」でいいよ` },
     { id: 'keep', label: '今のままがいいな' },
-    { id: 'custom', label: 'こう呼んでほしい', input: true },
+    { id: 'custom', label: 'って呼んでほしい', input: true },
   ];
 }
 
