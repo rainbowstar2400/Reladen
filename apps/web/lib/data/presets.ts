@@ -445,6 +445,21 @@ export function usePresetsByCategory(category: PresetCategory) {
   });
 }
 
+/**
+ * 保存する口調データ（語尾・よく使う表現など）を決める。
+ * 説明や例文だけが書き換えられたときは、古い読み取り結果を捨てる。次の会話で読み取り直される
+ */
+export function resolveSpeechProfileData(
+  draft: Partial<Preset>,
+  existing: Preset | undefined,
+): Preset['speechProfileData'] {
+  if (draft.speechProfileData !== undefined) return draft.speechProfileData;
+  const changed = (['description', 'example'] as const).some(
+    (key) => draft[key] != null && draft[key] !== existing?.[key],
+  );
+  return changed ? null : (existing?.speechProfileData ?? null);
+}
+
 export function useUpsertPreset() {
   const queryClient = useQueryClient();
 
@@ -495,10 +510,7 @@ export function useUpsertPreset() {
         isManaged: draft.isManaged ?? existing?.isManaged ?? false,
         description: draft.description ?? existing?.description ?? null,
         example: draft.example ?? existing?.example ?? null,
-        speechProfileData:
-          draft.speechProfileData !== undefined
-            ? draft.speechProfileData
-            : (existing?.speechProfileData ?? null),
+        speechProfileData: resolveSpeechProfileData(draft, existing),
         updated_at: nowIso(),
         deleted: false,
         owner_id: null,

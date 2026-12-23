@@ -30,7 +30,8 @@ vi.mock('@/lib/db-cloud/supabase', () => ({
   },
 }));
 
-import { DEFAULT_PRESETS, DEFAULT_PRESETS_VERSION, ensureUserPresetBootstrap } from '@/lib/data/presets';
+import { DEFAULT_PRESETS, DEFAULT_PRESETS_VERSION, ensureUserPresetBootstrap, resolveSpeechProfileData } from '@/lib/data/presets';
+import type { Preset } from '@/types';
 
 function createStorage() {
   const store = new Map<string, string>();
@@ -178,3 +179,23 @@ describe('ensureUserPresetBootstrap', () => {
   });
 });
 
+
+describe('resolveSpeechProfileData', () => {
+  const data = { endings: ['〜だろ'], frequentPhrases: [], avoidedPhrases: [], examples: [] };
+  const existing = { description: '語気が強い', example: '今日はいい感じだな。', speechProfileData: data } as unknown as Preset;
+
+  it('説明や例文が変わったら、古い読み取り結果を捨てる', () => {
+    expect(resolveSpeechProfileData({ description: '荒っぽい' }, existing)).toBeNull();
+    expect(resolveSpeechProfileData({ example: '悪くねぇな。' }, existing)).toBeNull();
+  });
+
+  it('ほかの項目だけの変更や、同じ内容の保存では残す', () => {
+    expect(resolveSpeechProfileData({ isManaged: true }, existing)).toEqual(data);
+    expect(resolveSpeechProfileData({ description: '語気が強い', example: '今日はいい感じだな。' }, existing)).toEqual(data);
+  });
+
+  it('口調データが一緒に渡されたら、それを使う', () => {
+    const edited = { ...data, endings: ['〜だぜ'] };
+    expect(resolveSpeechProfileData({ description: '荒っぽい', speechProfileData: edited }, existing)).toEqual(edited);
+  });
+});
