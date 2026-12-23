@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettings } from '@/lib/use-settings'
+import { DAY_ROLLOVERS } from '@repo/shared/logic/day-rollover'
 import { useAuth } from '@/lib/auth/use-auth';
 import { clearLocalAll } from '@/lib/db-local';
 import { supabaseClient } from '@/lib/db-cloud/supabase';
@@ -13,7 +14,6 @@ import { deleteAccountAction } from '@/app/actions/delete-account';
 import { DeskPanel } from '@/components/room/desk-panel';
 import { OfficePanelShell } from '@/components/room/office-panel-shell';
 
-const ROLLOVERS = ['00:00', '04:00', '05:00', '06:00', '07:00', '08:00'] as const
 
 export default function SettingsPage() {
   const { s, setS } = useSettings()
@@ -168,7 +168,7 @@ export default function SettingsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {ROLLOVERS.map(x => (
+                {DAY_ROLLOVERS.map(x => (
                   <SelectItem key={x} value={x}>{x}</SelectItem>
                 ))}
               </SelectContent>

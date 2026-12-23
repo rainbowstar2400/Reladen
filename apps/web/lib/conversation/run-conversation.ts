@@ -24,6 +24,8 @@ import {
   type TopicSelectionInput,
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
+import type { WeatherKind } from "@repo/shared/types";
+import type { Wish } from "@repo/shared/logic/wish";
 import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
 import { buildConversationStructure, determineInitiator, type StructureInput } from "@repo/shared/logic/conversation-structure";
 import { shouldGeneratePromise, determineConversationType, type ConversationType } from "@repo/shared/logic/promise";
@@ -96,6 +98,8 @@ export type RunConversationArgs = {
   threadStatus?: "ongoing" | "done" | null;
   /** プレイヤーが答えた相談（あれば、その後の様子を会話に反映する） */
   consultEcho?: ConsultEcho | null;
+  /** 願い事（あれば話題の抽選をせず、この場面を描く） */
+  wish?: { text: string; firstMeeting: boolean } | null;
 };
 
 export type RunCharacterProfile = {
@@ -139,7 +143,9 @@ export type RunConversationResult = {
 /** APIルートからの入力 */
 export type RunConversationApiArgs =
   | { threadId: string }
-  | { participants: [string, string] };
+  | { participants: [string, string] }
+  /** 願い事。起こる時刻の出来事として会話を作る */
+  | { wish: Wish; weather?: WeatherKind };
 
 /** APIルートへの返却 */
 export type RunConversationApiResult = {
@@ -783,8 +789,14 @@ async function loadRecentEventsForCharacter(
 }
 
 /** 時間帯に基づく環境情報を決定 */
-function determineEnvironment(): { timeOfDay: string } {
-  const now = new Date();
+const WEATHER_LABELS: Record<WeatherKind, string> = {
+  sunny: "晴れ",
+  cloudy: "くもり",
+  rain: "雨",
+  storm: "雷雨",
+};
+
+function determineEnvironment(now: Date): { timeOfDay: string } {
   const hourText = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Tokyo",
     hour: "2-digit",
@@ -847,14 +859,12 @@ export async function runConversation(
     currentDate: args.currentDate,
   };
 
-  const { selected: selectedTopic, candidates: topicCandidates } = selectTopic(
-    topicInput,
-    seedInitiator,
-    seedResponder,
-  );
+  const { selected: selectedTopic, candidates: topicCandidates }: ReturnType<typeof selectTopic> = args.wish
+    ? { selected: { source: "small_talk", label: args.wish.text }, candidates: [] }
+    : selectTopic(topicInput, seedInitiator, seedResponder);
 
-  // 相談のその後は、相談した本人から話し始める。約束や前回の続きがあるときはそちらを優先する
-  const consultEcho = args.threadStatus !== "ongoing" && selectedTopic.source !== "continuation"
+  // 相談のその後は、相談した本人から話し始める。約束や前回の続き、願い事があるときはそちらを優先する
+  const consultEcho = !args.wish && args.threadStatus !== "ongoing" && selectedTopic.source !== "continuation"
     ? args.consultEcho ?? null
     : null;
   const topic: SelectedTopic = consultEcho
@@ -869,6 +879,7 @@ export async function runConversation(
     relation: args.relation,
     topic,
     initiatorOverrideId: initiatorId,
+    bothWilling: Boolean(args.wish),
   };
   const structure = buildConversationStructure(structureInput);
 
@@ -907,6 +918,7 @@ export async function runConversation(
     conversationType,
     nicknames: args.nicknames,
     consultEcho,
+    wish: args.wish ?? null,
   };
 
   // 一人称マップ
@@ -1188,6 +1200,34 @@ async function persistTransitionResult(params: {
   }
 }
 
+/** 願い事で初めて会った2人を、関係なしから顔見知りにする */
+async function persistFirstMeeting(participants: [string, string]): Promise<void> {
+  const [a, b] = participants;
+  const now = new Date().toISOString();
+  const relations = (await listActiveAny("relations")) as unknown as RelationRow[] | null;
+  const match = relations?.find((rel) => {
+    if (!rel || rel.deleted) return false;
+    const { aId, bId } = pickRelationPair(rel);
+    return (aId === a && bId === b) || (aId === b && bId === a);
+  });
+  if (!match) return;
+
+  await putAny("relations", { ...(match as any), type: "acquaintance", updated_at: now });
+  await putAny("events", {
+    id: newId(),
+    kind: "system",
+    updated_at: now,
+    deleted: false,
+    payload: {
+      type: "relation_transition",
+      subType: "became_acquaintance",
+      participants,
+      from: "none",
+      to: "acquaintance",
+    },
+  } as any);
+}
+
 // ---------------------------------------------------------------------------
 // APIルート用エントリポイント（KVからデータ読み込み → パイプライン → 永続化）
 // ---------------------------------------------------------------------------
@@ -1209,8 +1249,12 @@ export async function runConversationFromApi(
     participants = threadContext.participants;
     threadStatus = threadContext.status;
   } else {
-    participants = args.participants;
+    participants = "wish" in args ? args.wish.participants : args.participants;
   }
+
+  const wish = "wish" in args ? args.wish : undefined;
+  // 願い事は、画面を閉じている間に時刻が来ていることがある。その場合も、起きた時刻の会話として作る
+  const now = wish ? new Date(wish.scheduledAt) : new Date();
 
   // 1) プロフィール読み込み
   const { profiles: characters, nameMap } = await loadCharacterProfiles(participants);
@@ -1225,7 +1269,9 @@ export async function runConversationFromApi(
   } catch (error) {
     console.warn("[runConversationFromApi] Failed to load relation.", error);
   }
-  const relationType = relationData?.type;
+  // 面識のない2人でも、願い事が起きれば出会える。会話のあとで顔見知りになる
+  const firstMeeting = Boolean(wish) && relationData?.type === "none";
+  const relationType = firstMeeting ? "acquaintance" : relationData?.type;
   if (relationType === "none") {
     throw new Error("[runConversationFromApi] Conversation aborted because relation is 'none'.");
   }
@@ -1256,8 +1302,8 @@ export async function runConversationFromApi(
   }
 
   // 4) 環境決定
-  const environment = determineEnvironment();
-  const now = new Date();
+  const environment: { timeOfDay: string; weather?: string } = determineEnvironment(now);
+  if ("wish" in args && args.weather) environment.weather = WEATHER_LABELS[args.weather];
   const jst = getJstParts(now);
   const gameDate = `${jst.month}月${jst.day}日`;
 
@@ -1315,7 +1361,9 @@ export async function runConversationFromApi(
 
   // 8) シチュエーション生成（GPT）
   let situation: string | undefined;
-  try {
+  if (wish) {
+    situation = `2人が一緒にいる（${wish.text}）`;
+  } else try {
     const charA = characters[participants[0]];
     const charB = characters[participants[1]];
     situation = await callGptForSituation({
@@ -1358,6 +1406,7 @@ export async function runConversationFromApi(
     nicknames: nicknameInfo,
     threadStatus,
     consultEcho,
+    wish: wish ? { text: wish.text, firstMeeting } : null,
   });
 
   // 10) 評価
@@ -1412,7 +1461,18 @@ export async function runConversationFromApi(
     evalResult,
     situation,
     consultEchoId: result.consultEchoId,
+    wish: wish ? { id: wish.id, text: wish.text } : null,
+    occurredAt: wish ? now : undefined,
   });
+
+  if (firstMeeting) {
+    try {
+      await persistFirstMeeting(participants);
+    } catch (error) {
+      console.warn("[runConversationFromApi] Failed to persist first meeting.", error);
+    }
+    return { eventId, threadId: result.threadId };
+  }
 
   // 12) 関係遷移チェック（会話評価後・永続化後）
   const postFavorA = clampScore(feelings.aToB.score + Math.round(evalResult.deltas.aToB.favor));

@@ -170,7 +170,7 @@ export default function PlayguidePage() {
                             </div>
                             <div className="bg-muted/50 p-3 rounded border">
                                 <dt className="font-bold">日付区切り時刻</dt>
-                                <dd className="text-sm text-muted-foreground mt-1">日報に表示される日付などについて、「1日」が切り替わる時刻を選べます。</dd>
+                                <dd className="text-sm text-muted-foreground mt-1">願い事や相談の「1日1回」が、何時に切り替わるかを選べます。</dd>
                             </div>
                             <div className="bg-muted/50 p-3 rounded border">
                                 <dt className="font-bold">同期設定・アカウント</dt>
@@ -813,7 +813,7 @@ export default function PlayguidePage() {
                             </h3>
                             <p className="text-sm text-muted-foreground leading-relaxed">
                                 関係や印象は、住人どうしの会話などがきっかけで少しずつ変化していきます。<br />
-                                直接操作することはできませんが、会話のきっかけを作るなど、間接的に介入することは可能です。
+                                直接操作することはできませんが、「願い事」に、誰と誰に何をしてほしいかを書いておけます。次の日、そのとおりに起こることも、起こらないこともあります。
                             </p>
                         </div>
                     </div>

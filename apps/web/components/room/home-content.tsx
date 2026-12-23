@@ -91,6 +91,17 @@ function getNotificationTitle(n: NotificationRecord, residentNameMap: Record<str
   return 'お知らせ';
 }
 
+/** 今日の出来事は時刻だけ、それより前は日も添える */
+function formatCardTime(iso: string) {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return time;
+  today.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return `昨日 ${time}`;
+  return `${date.getMonth() + 1}/${date.getDate()} ${time}`;
+}
+
 function getInitialFromTitle(title: string) {
   if (!title) return '・';
   return title.trim().slice(0, 1);
@@ -127,6 +138,7 @@ export function HomeContent() {
   const [conversationLineMap, setConversationLineMap] = useState<
     Record<string, { speaker: string; text: string }[]>
   >({});
+  const [conversationTimeMap, setConversationTimeMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setNow(new Date());
@@ -213,15 +225,18 @@ export function HomeContent() {
               text: replaceResidentIds(ln.text, residentNameMap),
             }))
             .slice(0, 2);
-          return [eventId, lines] as const;
+          return [eventId, lines, (ev as any).updated_at as string] as const;
         })
       );
       if (!alive) return;
       const next: Record<string, { speaker: string; text: string }[]> = {};
-      results.forEach(([id, lines]) => {
+      const times: Record<string, string> = {};
+      results.forEach(([id, lines, occurredAt]) => {
         if (id && lines) next[id] = lines;
+        if (id && occurredAt) times[id] = occurredAt;
       });
       setConversationLineMap(next);
+      setConversationTimeMap(times);
     })();
     return () => {
       alive = false;
@@ -633,6 +648,7 @@ export function HomeContent() {
   useEffect(() => {
     router.prefetch('/reports');
     router.prefetch('/office');
+    router.prefetch('/wishes');
   }, [router]);
 
   const navigateDesk = useCallback(
@@ -742,12 +758,10 @@ export function HomeContent() {
               >
                 {(() => {
                   const title = getNotificationTitle(n, residentNameMap);
-                  const time = new Date(n.occurredAt).toLocaleTimeString('ja-JP', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
                   const linkedEventId =
                     n.linkedEventId ?? (n as any)?.payload?.eventId ?? (n as any)?.eventId;
+                  // 願い事の会話は、通知が届くより前の時刻に起きていることがある
+                  const time = formatCardTime((linkedEventId && conversationTimeMap[linkedEventId]) || n.occurredAt);
                   const lines = (linkedEventId && conversationLineMap[linkedEventId])
                     ? conversationLineMap[linkedEventId]
                     : [{
@@ -1115,14 +1129,24 @@ export function HomeContent() {
           {navigatingTo === '/reports' ? '移動中…' : '← 日報'}
         </button>
 
-        <GlassPanel className="min-w-[220px] px-9 py-5 text-center text-[#243749]">
-          <div className="text-xl tracking-[0.5px]">
-            {now ? now.toLocaleDateString() : '----/--/--'}
-          </div>
-          <div className="text-[32px] font-semibold">
-            {now ? now.toLocaleTimeString() : '--:--:--'}
-          </div>
-        </GlassPanel>
+        <div className="relative">
+          <GlassPanel className="min-w-[220px] px-9 py-5 text-center text-[#243749]">
+            <div className="text-xl tracking-[0.5px]">
+              {now ? now.toLocaleDateString() : '----/--/--'}
+            </div>
+            <div className="text-[32px] font-semibold">
+              {now ? now.toLocaleTimeString() : '--:--:--'}
+            </div>
+          </GlassPanel>
+          {/* 願い事の入口。見た目は仮のもの */}
+          <button
+            type="button"
+            aria-label="願い事"
+            title="願い事"
+            onClick={() => navigateDesk('/wishes', 'desk')}
+            className="absolute bottom-4 left-[calc(100%+28px)] h-11 w-11 rounded-[10px] border border-white/60 bg-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_12px_rgba(30,16,4,0.25)] backdrop-blur-[18px] transition hover:-translate-y-0.5 hover:bg-white/40"
+          />
+        </div>
 
         <button
           type="button"

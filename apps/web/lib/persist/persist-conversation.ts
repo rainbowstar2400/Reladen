@@ -251,9 +251,12 @@ export async function persistConversation(params: {
   situation?: string;
   /** この会話に反映した相談。同じ相談を繰り返し持ち出さないために記録する */
   consultEchoId?: string | null;
+  /** 願い事で生まれた会話なら、その記録 */
+  wish?: { id: string; text: string } | null;
+  /** 会話が起きた時刻。省略時は今。通知は届いた時刻のままにする */
+  occurredAt?: Date;
 }) {
-  const { gptOut, evalResult, situation, consultEchoId } = params;
-  const now = new Date().toISOString();
+  const { gptOut, evalResult, situation, consultEchoId, wish, occurredAt = new Date() } = params;
 
   // 1) events へ保存
   const eventId = newId();
@@ -261,7 +264,7 @@ export async function persistConversation(params: {
   await putAny("events", {
     id: eventId,
     kind: "conversation",
-    updated_at: now,
+    updated_at: occurredAt.toISOString(),
     deleted: false,
     payload: {
       ...gptOut,
@@ -269,6 +272,7 @@ export async function persistConversation(params: {
       systemLine: evalResult.systemLine,
       situation,
       ...(consultEchoId ? { consultEchoId } : {}),
+      ...(wish ? { wish } : {}),
     },
   } as any);
 

@@ -41,6 +41,7 @@ export const conversationEventPayloadSchema = z.object({
   topic: z.string().optional(),
   situation: z.string().optional(),
   consultEchoId: z.string().uuid().optional(), // この会話に反映した相談
+  wish: z.object({ id: z.string(), text: z.string() }).optional(), // 元になった願い事
   lines: z.array(conversationLineSchema).min(1),
   meta: eventMetaSchema,
   deltas: z.object({

@@ -40,11 +40,12 @@ export default function DashboardLayout({
 
   const isHomeRoute = pathname === '/home';
   const isReportRoute = pathname === '/reports';
+  const isWishRoute = pathname === '/wishes';
   const isOfficeRoute =
     pathname.startsWith('/office') ||
     ['/settings', '/playguide', '/specs', '/legal', '/contact'].some((p) => pathname.startsWith(p));
-  const isRoomRoute = isHomeRoute || isReportRoute || isOfficeRoute;
-  const activeFace = isReportRoute ? 'left' : isOfficeRoute ? 'right' : 'front';
+  const isRoomRoute = isHomeRoute || isReportRoute || isWishRoute || isOfficeRoute;
+  const activeFace = isReportRoute ? 'left' : isWishRoute ? 'bottom' : isOfficeRoute ? 'right' : 'front';
 
   return (
     <div className="flex min-h-screen flex-col">

@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { DAY_ROLLOVERS, DEFAULT_DAY_ROLLOVER, type DayRollover } from '@repo/shared/logic/day-rollover'
 
 type ThemeMode = 'light'|'dark'|'system'
 type FontSize = 'small'|'medium'|'large'
@@ -7,14 +8,24 @@ type Settings = {
   theme: ThemeMode
   fontSize: FontSize
   reduceMotion: boolean
-  dayRollover: '00:00'|'04:00'|'05:00'|'06:00'|'07:00'|'08:00'
+  dayRollover: DayRollover
   syncEnabled: boolean
   contactUrl?: string
 }
 const KEY = 'reladen:settings:v1'
 const DEF: Settings = {
   theme:'system', fontSize:'medium', reduceMotion:false,
-  dayRollover:'05:00', syncEnabled:true,
+  dayRollover:DEFAULT_DAY_ROLLOVER, syncEnabled:true,
+}
+
+/** 画面の外（スケジューラーなど）から「1日の区切り」を読む */
+export function readDayRollover(): DayRollover {
+  try {
+    const value = JSON.parse(localStorage.getItem(KEY) ?? '{}')?.dayRollover
+    return DAY_ROLLOVERS.find((x) => x === value) ?? DEFAULT_DAY_ROLLOVER
+  } catch {
+    return DEFAULT_DAY_ROLLOVER
+  }
 }
 
 export function useSettings(){
