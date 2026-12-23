@@ -224,4 +224,31 @@ describe("POST /api/consults/generate", () => {
     const notificationWrite = mocks.putKV.mock.calls.find(([table]) => table === "notifications");
     expect(notificationWrite?.[1]?.snippet).toBe("123456789012345678901234567890…");
   });
+
+  it("一人称・口調・本人の話の種を渡し、プレイヤーの名前は渡さない", async () => {
+    mocks.getKV.mockImplementation(async (table: string, id: string) => {
+      if (table === "residents") {
+        return {
+          id: RESIDENT_ID, name: "住人A", traits: {}, trust_to_player: 60, interests: ["虹"],
+          speech_preset: "sp", first_person: "fp",
+          profile_notes: { topics: { 虹: "前に見逃した" } },
+        };
+      }
+      return id === "sp"
+        ? { label: "人懐っこい", description: "明るく軽いタメ口", example: "いい感じじゃん～！" }
+        : id === "fp" ? { label: "私" } : null;
+    });
+
+    const res = await POST(makeRequest({ residentId: RESIDENT_ID }));
+    const { consultPayload } = await res.json();
+
+    expect(consultPayload).toMatchObject({ category: "topic", seed: "虹" });
+    const input = mocks.generateConsultTheme.mock.calls[0][0];
+    expect(input.material).toEqual({ label: "虹", detail: "前に見逃した" });
+    expect(input.character).toMatchObject({
+      firstPerson: "私",
+      speechProfile: { label: "人懐っこい", description: "明るく軽いタメ口", sampleAnswer: "いい感じじゃん～！" },
+    });
+    expect(mocks.listActiveKV).not.toHaveBeenCalledWith("player_profiles");
+  });
 });

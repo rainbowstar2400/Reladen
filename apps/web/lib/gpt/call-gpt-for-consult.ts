@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import { env } from "@/env";
 import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
+import { arrangeConsultChoices } from "@repo/shared/logic/consult";
 import {
   buildThemePrompt,
   buildReplyPrompt,
@@ -21,6 +22,11 @@ import {
 } from "@repo/shared/gpt/schemas/consult-output";
 
 const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...AUX_CLIENT_OPTIONS });
+
+/** light: 補助タスク用のモデル / rich: 会話の生成と同じモデル（試し見で見比べる用） */
+export const CONSULT_QUALITIES = ["light", "rich"] as const;
+export type ConsultQuality = (typeof CONSULT_QUALITIES)[number];
+const MODEL_PARAMS = { light: AUX_MODEL_PARAMS, rich: { model: "gpt-5.1" } };
 
 // ---------------------------------------------------------------------------
 // テーマ生成
@@ -40,12 +46,13 @@ const FALLBACK_THEMES: ConsultThemeOutput[] = [
 
 export async function generateConsultTheme(
   input: ThemePromptInput,
+  quality: ConsultQuality = "light",
 ): Promise<ConsultThemeOutput> {
   const { system, user } = buildThemePrompt(input);
 
   try {
     const res = await client.responses.create({
-      ...AUX_MODEL_PARAMS,
+      ...MODEL_PARAMS[quality],
       max_output_tokens: 400,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },
@@ -72,7 +79,7 @@ export async function generateConsultTheme(
     // choices が 3 件でない場合の補正
     if (parsed.data.choices.length !== 3) return FALLBACK_THEMES[0];
 
-    return parsed.data;
+    return { ...parsed.data, choices: arrangeConsultChoices(parsed.data.choices) };
   } catch (error) {
     console.warn("[generateConsultTheme] GPT call failed, using fallback.", error);
     return FALLBACK_THEMES[0];
@@ -90,12 +97,13 @@ const FALLBACK_REPLY: ConsultReplyOutput = {
 
 export async function generateConsultReply(
   input: ReplyPromptInput,
+  quality: ConsultQuality = "light",
 ): Promise<ConsultReplyOutput> {
   const { system, user } = buildReplyPrompt(input);
 
   try {
     const res = await client.responses.create({
-      ...AUX_MODEL_PARAMS,
+      ...MODEL_PARAMS[quality],
       max_output_tokens: 200,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },

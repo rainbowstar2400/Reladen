@@ -4,7 +4,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import type { SpeechProfile } from "@repo/shared/types/conversation-generation";
-import { SPEECH_SAMPLE_PHRASE } from "@repo/shared/gpt/prompts/conversation-prompt";
+import { SPEECH_SAMPLE_PHRASE } from "@repo/shared/gpt/prompts/speech-profile-lines";
 import { env } from "@/env";
 import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";

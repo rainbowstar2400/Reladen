@@ -4,6 +4,7 @@
 
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
+import { formatSpeechProfileLines } from "@repo/shared/gpt/prompts/speech-profile-lines";
 import type { ConsultEcho } from "@repo/shared/logic/consult-echo";
 import type {
   SpeechProfile,
@@ -232,14 +233,6 @@ function topicSourceLabel(source: string): string {
 // 口調ルールブロック（プロンプト先頭用・最重要）
 // ---------------------------------------------------------------------------
 
-/** 口調の設定画面で、どう言うかを尋ねている文 */
-export const SPEECH_SAMPLE_PHRASE = "今日はいい感じ";
-
-/** 記号や空白の違いを除いて、同じ文かを比べるための形 */
-function comparable(text: string): string {
-  return text.replace(/[\p{P}\p{S}\s]/gu, "");
-}
-
 function formatSpeechRuleBlock(char: CharacterProfile): string {
   const lines: string[] = [];
   lines.push(`■ ${char.name}:`);
@@ -251,28 +244,8 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
 
   // 口調プロファイル
   if (char.speechProfile) {
-    const sp = char.speechProfile;
-    lines.push(`  話し方: ${sp.label}（${sp.description}）`);
-    // 例文が丸ごと「よく使う表現」に入っていると、毎回同じセリフを言わせてしまう
-    const answer = sp.sampleAnswer?.trim();
-    const exampleTexts = new Set([...sp.examples, answer ?? ""].map(comparable));
-    const phrases = sp.frequentPhrases.filter((phrase) => !exampleTexts.has(comparable(phrase)));
-    if (phrases.length > 0) {
-      lines.push(`  よく使う表現: ${phrases.join(", ")}`);
-    }
-    if (sp.avoidedPhrases.length > 0) {
-      lines.push(`  避ける表現: ${sp.avoidedPhrases.join(", ")}`);
-    }
-    // 設定画面で「今日はいい感じ」をどう言うかを尋ねた答え。何を言うかではなく、言い方の見本
-    // その子自身の答えがあれば、口調の例文の代わりにそちらを渡す（下の formatCharacterLines）
-    if (answer && !char.notes?.lines?.usual) {
-      lines.push(`  「${SPEECH_SAMPLE_PHRASE}」を、この人が言うと: 「${answer}」（言い方の見本。この文は使わない）`);
-    }
-    const examples = sp.examples.filter((ex) => !answer || comparable(ex) !== comparable(answer));
-    if (examples.length > 0) {
-      lines.push(`  ほかの言い方の見本（この文は使わない）: ${examples.map((ex) => `「${ex}」`).join(" ")}`);
-    }
-    lines.push(`  ときどき出る語尾: ${sp.endings.join(" / ")}`);
+    const hasOwnAnswer = Boolean(char.notes?.lines?.usual);
+    lines.push(...formatSpeechProfileLines(char.speechProfile, hasOwnAnswer).map((line) => `  ${line}`));
   } else {
     lines.push("  話し方: 未設定（自然な話し方で生成）");
   }

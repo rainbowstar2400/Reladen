@@ -1,16 +1,14 @@
 // apps/web/app/api/consults/[id]/answer/route.ts
 // 相談回答処理 API: GPT返答生成 + trustDelta計算 + event更新
 
-import { parseProfileNotes } from '@repo/shared/types/profile-notes';
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { putKV as putAny, listKV as listAny } from "@/lib/db/kv-server";
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
+import { getTrust, loadConsultCharacter } from "@/lib/consults/consult-character";
 import { generateConsultReply } from "@/lib/gpt/call-gpt-for-consult";
 import {
   calcTrustDelta,
-  getTrustBand,
-  TRUST_BAND_TONE,
   CONSULT_COOLDOWN_DAYS,
   type Favorability,
 } from "@repo/shared/logic/consult";
@@ -92,37 +90,7 @@ export async function POST(
     }
 
     const traits = resident.traits ?? {};
-    const trust: number = resident.trustToPlayer ?? resident.trust_to_player ?? 50;
-    const trustBand = getTrustBand(trust);
-
-    // 口調プリセット解決
-    let speechSummary: string | null = null;
-    if (resident.speech_preset) {
-      const presets = (await listAny("presets")) as any[] | null;
-      const preset = presets?.find((p) => p.id === resident.speech_preset && !p.deleted);
-      speechSummary = preset?.label ?? null;
-    }
-
-    // プレイヤー名を取得
-    const playerProfiles = (await listAny("player_profiles")) as any[] | null;
-    const playerName: string | undefined = playerProfiles?.find((p) => !p.deleted)?.player_name;
-
-    // GPT 返答生成
-    const replyResult = await generateConsultReply({
-      character: {
-        name: resident.name ?? "住人",
-        gender: resident.gender,
-        age: resident.age,
-        mbti: resident.mbti,
-        traits,
-        notes: parseProfileNotes(resident.profile_notes),
-        speechProfileSummary: speechSummary,
-      },
-      trustBandTone: TRUST_BAND_TONE[trustBand],
-      consultContent: consultPayload.content ?? "",
-      selectedChoiceLabel: selectedChoice.label,
-      playerName,
-    });
+    const { trust, tone: trustBandTone } = getTrust(resident);
 
     // 判定基準は「選択肢定義の favorability」を正とする
     const selectedFavorability =
@@ -131,6 +99,16 @@ export async function POST(
       selectedChoice?.favorability === "negative"
         ? selectedChoice.favorability
         : undefined;
+
+    // GPT 返答生成
+    const replyResult = await generateConsultReply({
+      character: await loadConsultCharacter(resident),
+      trustBandTone,
+      consultContent: consultPayload.content ?? "",
+      selectedChoiceLabel: selectedChoice.label,
+      favorability: selectedFavorability,
+    });
+
     const favorability = (selectedFavorability ?? replyResult.favorability ?? "neutral") as Favorability;
     const trustDelta = calcTrustDelta({
       favorability,
