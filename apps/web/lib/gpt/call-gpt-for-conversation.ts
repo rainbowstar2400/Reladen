@@ -86,6 +86,18 @@ function extractTextFromResponse(res: unknown): string | null {
 // サニタイズ（GPT出力を正規化）
 // ---------------------------------------------------------------------------
 
+/**
+ * セリフに紛れ込んだ JSON の記号を取り除く。
+ * AI がセリフを「」や記号で閉じようとして、`好き？」},{` のように書いてしまうことがある。
+ */
+export function cleanLineText(value: string): string {
+  const text = value.replace(/["”」』]?\s*[{}][\s\S]*$/, "").trim();
+  const quoted = text.match(/^「([^「」]*)」$/);
+  if (quoted) return quoted[1].trim();
+  // 開いていないかぎかっこだけが末尾に残ったとき
+  return text.endsWith("」") && !text.includes("「") ? text.slice(0, -1).trimEnd() : text;
+}
+
 function sanitizeOutput(
   raw: unknown,
   ctx: { threadId: string; participants: [string, string] },
@@ -107,7 +119,7 @@ function sanitizeOutput(
     obj.lines = (obj.lines as unknown[])
       .map((line, i) => {
         if (!isRecord(line)) return null;
-        const text = typeof line.text === "string" ? (line.text as string).trim() : "";
+        const text = typeof line.text === "string" ? cleanLineText(line.text) : "";
         if (!text) return null;
         const speakerRaw = typeof line.speaker === "string" ? line.speaker : undefined;
         const speaker = speakerRaw && participantSet.has(speakerRaw)
