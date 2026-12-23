@@ -12,7 +12,8 @@ export const speechProfileSchema = z.object({
   endings: z.array(z.string()).min(1),          // 語尾パターン
   frequentPhrases: z.array(z.string()).default([]), // よく使う表現
   avoidedPhrases: z.array(z.string()).default([]),  // 避ける表現
-  examples: z.array(z.string()).min(1),          // 例文（1文以上）
+  examples: z.array(z.string()).default([]),        // 言い方の見本
+  sampleAnswer: z.string().optional(),           // 「今日はいい感じ」を、この口調でどう言うか
 });
 export type SpeechProfile = z.infer<typeof speechProfileSchema>;
 

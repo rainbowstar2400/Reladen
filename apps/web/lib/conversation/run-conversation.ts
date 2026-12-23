@@ -419,13 +419,14 @@ async function loadCharacterProfiles(
             endings: cached.endings,
             frequentPhrases: cached.frequentPhrases ?? [],
             avoidedPhrases: cached.avoidedPhrases ?? [],
-            examples: cached.examples ?? (example ? [example] : [`（${label}の口調）`]),
+            examples: cached.examples ?? [],
+            sampleAnswer: example,
           };
         } else {
           // キャッシュなし → LLM で抽出して保存
           try {
             const extracted = await extractSpeechProfile({ label, description, example });
-            speechProfile = { label, description, ...extracted };
+            speechProfile = { label, description, ...extracted, sampleAnswer: example };
             // キャッシュ保存（非同期、失敗しても続行）
             // upsert は必須列が欠けると失敗するため、既存の行ごと渡す
             putAny("presets", {
@@ -442,7 +443,8 @@ async function loadCharacterProfiles(
               endings: [],
               frequentPhrases: [],
               avoidedPhrases: [],
-              examples: example ? [example] : [`（${label}の口調）`],
+              examples: [],
+              sampleAnswer: example,
             };
           }
         }
