@@ -115,4 +115,16 @@ describe("conversation-prompt", () => {
     expect(buildUserPrompt(input)).toContain("関係性: 初対面");
     expect(buildUserPrompt(input)).toContain("2人は今日が初対面");
   });
+
+  it("話し方の説明を渡し、語尾は参考として扱う", () => {
+    const input = createInput();
+    input.characters[0].speechProfile = {
+      label: "子供っぽい", description: "無邪気で幼い印象の話し方", endings: ["〜もん", "〜じゃん"],
+      frequentPhrases: [], avoidedPhrases: [], examples: ["わくわくしてきた"],
+    };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("話し方: 子供っぽい（無邪気で幼い印象の話し方）");
+    expect(prompt).toContain("ときどき出る語尾: 〜もん / 〜じゃん");
+    expect(prompt).not.toContain("毎ターン反映");
+  });
 });
