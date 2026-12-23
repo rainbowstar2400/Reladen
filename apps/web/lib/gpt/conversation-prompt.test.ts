@@ -180,4 +180,27 @@ describe("conversation-prompt", () => {
     expect(prompt).toContain("この2人について: 2人だけの記念日がある");
     expect(prompt).toContain("説明するようにセリフへ書かず");
   });
+
+  it("この子のセリフを、口調より優先する見本として、場面と一緒に渡す", () => {
+    const input = createInput();
+    expect(buildUserPrompt(input)).not.toContain("この人が実際に言うセリフ");
+    input.characters[0].notes = { lines: { silly: "全く、なにしてんの？笑", disagree: "" } };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("- 友達が変なことをしていたら: 「全く、なにしてんの？笑」");
+    expect(prompt).toContain("口調の説明と食い違うときは、こちらに合わせる");
+    expect(prompt).not.toContain("賛成できないとき");
+  });
+
+  it("「今日はいい感じ」は、その子の答えがあれば口調の例文の代わりに使う", () => {
+    const input = createInput();
+    input.characters[0].speechProfile = {
+      label: "タメ口", description: "砕けた口調", endings: ["〜だよ"], frequentPhrases: [], avoidedPhrases: [],
+      examples: [], sampleAnswer: "今日いい感じじゃん。",
+    };
+    expect(buildUserPrompt(input)).toContain("今日いい感じじゃん。");
+    input.characters[0].notes = { lines: { usual: "今日、いい感じ。" } };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("- 「今日はいい感じ」と言うなら: 「今日、いい感じ。」");
+    expect(prompt).not.toContain("今日いい感じじゃん。");
+  });
 });

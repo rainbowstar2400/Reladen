@@ -3,6 +3,7 @@
 // 「コードが"何を"、LLMが"どう言うか"」の原則に基づく
 
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
+import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
 import type { ConsultEcho } from "@repo/shared/logic/consult-echo";
 import type {
   SpeechProfile,
@@ -263,7 +264,8 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
       lines.push(`  避ける表現: ${sp.avoidedPhrases.join(", ")}`);
     }
     // 設定画面で「今日はいい感じ」をどう言うかを尋ねた答え。何を言うかではなく、言い方の見本
-    if (answer) {
+    // その子自身の答えがあれば、口調の例文の代わりにそちらを渡す（下の formatCharacterLines）
+    if (answer && !char.notes?.lines?.usual) {
       lines.push(`  「${SPEECH_SAMPLE_PHRASE}」を、この人が言うと: 「${answer}」（言い方の見本。この文は使わない）`);
     }
     const examples = sp.examples.filter((ex) => !answer || comparable(ex) !== comparable(answer));
@@ -274,6 +276,7 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
   } else {
     lines.push("  話し方: 未設定（自然な話し方で生成）");
   }
+  lines.push(...formatCharacterLines(char.notes).map((line) => `  ${line}`));
 
   return lines.join("\n");
 }

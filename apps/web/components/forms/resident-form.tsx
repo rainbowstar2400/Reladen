@@ -34,7 +34,7 @@ import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
 import { Loader2 } from 'lucide-react';
 import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
-import { ABOUT_MAX_LENGTH, MAX_PEOPLE, NOTE_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
+import { ABOUT_MAX_LENGTH, LINE_SITUATIONS, MAX_PEOPLE, NOTE_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
 
 // === フォーム内で使う選択肢（まずは固定配列で運用） ===
@@ -104,6 +104,8 @@ const residentFormSchema = z.object({
   people: z.array(z.object({ id: z.string(), note: z.string().max(NOTE_MAX_LENGTH) })).max(MAX_PEOPLE),
   // この子について
   about: z.string().max(ABOUT_MAX_LENGTH),
+  // この子なら、なんて言う？
+  lines: z.record(z.string(), z.string().max(NOTE_MAX_LENGTH)),
 
   // 必須項目にするため .number({ required_error: ... }) を使用
   sleepBedtime: z.preprocess(
@@ -117,6 +119,11 @@ const residentFormSchema = z.object({
 });
 
 type ResidentFormValues = z.infer<typeof residentFormSchema>;
+
+/** 同じ名前のプリセットが複数あるとき、選択肢には1つだけ出す（選択肢は名前で区別するため） */
+function isFirstOfLabel(preset: Preset, index: number, presets: Preset[]): boolean {
+  return presets.findIndex((other) => other.label === preset.label) === index;
+}
 
 /** 数字だけのときの、会話での出方の説明 */
 function describeTrait(key: keyof typeof TRAIT_LABELS, value: number): string {
@@ -132,6 +139,7 @@ function toNoteFields(resident: Partial<Resident> | undefined) {
     traitNotes: { ...notes.traits } as Record<string, string>,
     people: notes.people ?? [],
     about: notes.about ?? '',
+    lines: { ...notes.lines } as Record<string, string>,
   };
 }
 
@@ -142,6 +150,7 @@ function toProfileNotes(values: ResidentFormValues, residentIds: Set<string>): P
   return parseProfileNotes({
     about: values.about,
     traits: filled(Object.entries(values.traitNotes)),
+    lines: filled(Object.entries(values.lines)),
     topics: filled((values.interests ?? []).map((item) => [item.value, item.note])),
     // 削除された住人は残さない
     people: values.people.filter((person) => residentIds.has(person.id)),
@@ -225,21 +234,26 @@ export function ResidentForm({
     const speechExample = extras?.example ?? null;
 
     const allCategoryPresets = allPresets.filter((p: Preset) => p.category === category);
-    const existing = allCategoryPresets.find((p: Preset) => p.label === trimmedLabel);
+    // 同じ名前が複数あるときは、この住人が今使っているものを優先し、別のものへ付け替えない
+    const currentIds = [formDefaultValues?.speechPreset, formDefaultValues?.occupation, formDefaultValues?.firstPerson];
+    const sameLabel = allCategoryPresets.filter((p: Preset) => p.label === trimmedLabel);
+    const existing = sameLabel.find((p: Preset) => currentIds.includes(p.id)) ?? sameLabel[0];
 
     if (existing) {
       let needsUpdate = false;
       const updatePayload: Partial<Preset> = { id: existing.id };
+      // 一覧にある口調はほかの住人と共有なので、住人の画面からは説明や例文を書き換えない
+      const canEditText = category === 'speech' && !existing.isManaged;
 
       if (isManaged && !existing.isManaged) {
         updatePayload.isManaged = true;
         needsUpdate = true;
       }
-      if (category === 'speech' && speechDescription !== existing.description) {
+      if (canEditText && speechDescription !== existing.description) {
         updatePayload.description = speechDescription;
         needsUpdate = true;
       }
-      if (category === 'speech' && speechExample !== existing.example) {
+      if (canEditText && speechExample !== existing.example) {
         updatePayload.example = speechExample;
         needsUpdate = true;
       }
@@ -275,12 +289,15 @@ export function ResidentForm({
   const managedPresets = useMemo(() => {
     const speech = allPresets
       .filter((p: Preset) => p.category === 'speech' && p.isManaged)
+      .filter(isFirstOfLabel)
       .sort((a: Preset, b: Preset) => a.label.localeCompare(b.label));
     const occupation = allPresets
       .filter((p: Preset) => p.category === 'occupation' && p.isManaged)
+      .filter(isFirstOfLabel)
       .sort((a: Preset, b: Preset) => a.label.localeCompare(b.label));
     const first_person = allPresets
       .filter((p: Preset) => p.category === 'first_person' && p.isManaged)
+      .filter(isFirstOfLabel)
       .sort((a: Preset, b: Preset) => a.label.localeCompare(b.label));
     return { speech, occupation, first_person };
   }, [allPresets]);
@@ -723,6 +740,10 @@ export function ResidentForm({
   // 「手動入力」モードかどうかを判定
   // (値が空文字'' = 手動入力が選択された直後 OR 値が存在し、かつプリセットリストに無い = 手動入力中/非管理データ)
   const isSpeechManual = (watchSpeechPreset === '') || (watchSpeechPreset != null && !speechPresetLabels.includes(watchSpeechPreset));
+  // 新しい口調を作っているあいだは、同じ質問がそちらの例文欄にあるので、重ねて尋ねない
+  const lineSituations = Object.entries(LINE_SITUATIONS).filter(
+    ([key]) => key !== 'usual' || !isSpeechManual || form.getValues('lines.usual'),
+  );
   const isOccupationManual = (watchOccupation === '') || (watchOccupation != null && !occupationPresetLabels.includes(watchOccupation));
   const isFirstPersonManual = (watchFirstPerson === '') || (watchFirstPerson != null && !firstPersonPresetLabels.includes(watchFirstPerson));
 
@@ -1168,13 +1189,30 @@ export function ResidentForm({
                     <p className="min-h-[60px] w-full rounded-md border border-white/45 bg-white/10 px-3 py-2 text-sm text-white/70">
                       {form.watch('speechPresetDescription') || '（プリセットを選択すると説明が表示されます）'}
                     </p>
-                    <p className="min-h-[60px] w-full rounded-md border border-white/45 bg-white/10 px-3 py-2 text-sm text-white/70">
-                      {form.watch('speechPresetExample') || '（例文が設定されていません）'}
-                    </p>
                   </div>
                 </FormControl>
               </FormItem>
             )}
+          </div>
+
+          {/* この子なら、なんて言う？ */}
+          <div className="space-y-2">
+            <Label>この子なら、なんて言う？（任意）</Label>
+            <div className="space-y-3">
+              {lineSituations.map(([key, situation]) => (
+                <div key={key} className="space-y-1">
+                  <Label htmlFor={`line-${key}`} className="text-sm font-normal text-muted-foreground">
+                    {situation}
+                  </Label>
+                  <Input
+                    id={`line-${key}`}
+                    maxLength={NOTE_MAX_LENGTH}
+                    placeholder={key === 'usual' ? form.watch('speechPresetExample') ?? '' : undefined}
+                    {...form.register(`lines.${key}`)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* 話に出てきそうなもの */}

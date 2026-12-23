@@ -3,6 +3,7 @@
 
 import type { Traits } from "@repo/shared/types/conversation-generation";
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
+import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
 import { formatTraitDescriptions, formatMbtiDescription } from "./trait-descriptions";
 
 // ---------------------------------------------------------------------------
@@ -67,6 +68,7 @@ export function buildThemePrompt(input: ThemePromptInput): {
       : "";
   const speechPart = [
     c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : null,
+    ...formatCharacterLines(c.notes),
     c.notes?.about ? `この人について（背景。そのまま書かず、言葉選びに出す）: ${c.notes.about}` : null,
   ].filter(Boolean).join("\n");
 
@@ -121,6 +123,7 @@ export function buildReplyPrompt(input: ReplyPromptInput): {
   const traitDesc = formatTraitDescriptions(c.traits, c.notes?.traits);
   const speechPart = [
     c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : null,
+    ...formatCharacterLines(c.notes),
     c.notes?.about ? `この人について（背景。そのまま書かず、言葉選びに出す）: ${c.notes.about}` : null,
   ].filter(Boolean).join("\n");
 
