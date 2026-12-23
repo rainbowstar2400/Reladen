@@ -122,7 +122,7 @@ describe("conversation-structure (third_party)", () => {
 });
 
 
-describe("誘いに応じた2人の態度", () => {
+describe("自分から一緒にいる2人の態度", () => {
   it("人付き合いが苦手で頑固な2人でも、面倒がったり突っかかったりしない", () => {
     const cold = { sociability: 1, activity: 5, expressiveness: 2, empathy: 2, stubbornness: 5 };
     const base = {

@@ -7,7 +7,7 @@
 // ------------------------------------------------------------
 
 import { listLocal } from "@/lib/db-local";
-import { isInviteDue, listInvites } from "@repo/shared/logic/invite";
+import { isWishDue, listWishes } from "@repo/shared/logic/wish";
 import type { WeatherKind, WorldStateRecord } from "@repo/shared/types";
 import type { EventLogStrict, TopicThread } from "@repo/shared/types/conversation";
 import { selectConversationCandidates } from "@/lib/conversation/candidates";
@@ -16,7 +16,7 @@ import type { Resident, Relation } from "@/types";
 type StartConversationPayload =
   | { threadId: string }
   | { participants: [string, string] }
-  | { inviteId: string; weather?: WeatherKind };
+  | { wishId: string; weather?: WeatherKind };
 
 class ConversationApiError extends Error {
   status: number;
@@ -463,9 +463,9 @@ export async function triggerConversationNow(
   }
 }
 
-/** 誘いの会話を作れなかったとき、次に試すまでの時間（短い間隔で生成を繰り返さないため） */
-const INVITE_RETRY_MS = 15 * 60_000;
-const INVITE_RETRY_AT_KEY = "reladen:invite:retry-at";
+/** 願い事の会話を作れなかったとき、次に試すまでの時間（短い間隔で生成を繰り返さないため） */
+const WISH_RETRY_MS = 15 * 60_000;
+const WISH_RETRY_AT_KEY = "reladen:wish:retry-at";
 
 /** 会った時刻から変わっていないときだけ、今の天気をその時の天気として使う */
 async function weatherAt(at: string): Promise<WeatherKind | undefined> {
@@ -477,35 +477,35 @@ async function weatherAt(at: string): Promise<WeatherKind | undefined> {
 }
 
 /**
- * 会う時刻が来た誘いがあれば、その会話を作る。
+ * 起こる時刻が来た願い事があれば、その会話を作る。
  * 次の自動会話の代わりとして扱い、予定時刻を1回分先へ送る（生成回数を増やさないため）。
  */
-export async function runDueInvite(baseIntervalMs = DEFAULTS.baseIntervalMs): Promise<boolean> {
+export async function runDueWish(baseIntervalMs = DEFAULTS.baseIntervalMs): Promise<boolean> {
   let retryAt = 0;
   try {
-    retryAt = Number(localStorage.getItem(INVITE_RETRY_AT_KEY) ?? 0);
+    retryAt = Number(localStorage.getItem(WISH_RETRY_AT_KEY) ?? 0);
   } catch { /* ignore */ }
   if (nowTs() < retryAt) return false;
 
-  const invite = listInvites(await listLocal<EventLogStrict>("events"))
-    .find((item) => isInviteDue(item, new Date()));
-  if (!invite || !tryAcquireLock()) return false;
+  const wish = listWishes(await listLocal<EventLogStrict>("events"))
+    .find((item) => isWishDue(item, new Date()));
+  if (!wish || !tryAcquireLock()) return false;
 
   const previousNextRun = readNextRun();
   writeNextRun(nowTs() + jitter(baseIntervalMs));
   try {
-    localStorage.setItem(INVITE_RETRY_AT_KEY, String(nowTs() + INVITE_RETRY_MS));
-    await callConversationApi({ inviteId: invite.id, weather: await weatherAt(invite.scheduledAt) });
+    localStorage.setItem(WISH_RETRY_AT_KEY, String(nowTs() + WISH_RETRY_MS));
+    await callConversationApi({ wishId: wish.id, weather: await weatherAt(wish.scheduledAt) });
     markConversationRun(baseIntervalMs);
-    localStorage.removeItem(INVITE_RETRY_AT_KEY);
+    localStorage.removeItem(WISH_RETRY_AT_KEY);
     return true;
   } catch (error) {
     if (previousNextRun !== null) writeNextRun(previousNextRun);
     clearLock();
     if (!(error instanceof ConversationApiError)) throw error;
     // 再ログインしたら、すぐに作れるようにする
-    if (error.status === 401) localStorage.removeItem(INVITE_RETRY_AT_KEY);
-    console.warn("[Scheduler] Invited conversation was not created:", error.reason);
+    if (error.status === 401) localStorage.removeItem(WISH_RETRY_AT_KEY);
+    console.warn("[Scheduler] Conversation for the wish was not created:", error.reason);
     return false;
   } finally {
     // 失敗でも同期する。別の端末が先に作っていたときに、その会話を取り込むため
@@ -619,9 +619,9 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
     running = true;
     try {
       try {
-        if (await runDueInvite(O.baseIntervalMs)) return;
+        if (await runDueWish(O.baseIntervalMs)) return;
       } catch (error) {
-        console.warn("[Scheduler] Failed to run invited conversation:", error);
+        console.warn("[Scheduler] Failed to run the wish:", error);
       }
       if (nowTs() >= resolveNextRun()) await tick();
     } finally {
@@ -640,7 +640,7 @@ export function startConversationScheduler(opts?: SchedulerOptions) {
     }, Math.max(minDelayMs, Math.min(maxDelayMs, remaining)));
   };
 
-  // 初回起動。閉じている間に会う時刻が来た誘いを待たせないよう、自動会話の予定が先でも確認する
+  // 初回起動。閉じている間に起こる時刻が来た願い事を待たせないよう、自動会話の予定が先でも確認する
   scheduleNext(STARTUP_DELAY_MS, STARTUP_DELAY_MS);
 
   // 裏に回っていたタブが表示されたら、すぐに予定時刻を確認する

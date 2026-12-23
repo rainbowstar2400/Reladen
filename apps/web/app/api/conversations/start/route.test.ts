@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   runConversationFromApi: vi.fn(),
-  runInvite: vi.fn(),
-  MockInviteError: class MockInviteError extends Error {
+  runWish: vi.fn(),
+  MockWishError: class MockWishError extends Error {
     constructor(public code: string, public status: number) { super(code); }
   },
   MockConversationStartError: class MockConversationStartError extends Error {
@@ -25,7 +25,7 @@ vi.mock("@/lib/conversation/run-conversation", () => ({
   ConversationStartError: mocks.MockConversationStartError,
 }));
 
-vi.mock("@/lib/invites/invite-store", () => ({ runInvite: mocks.runInvite, InviteError: mocks.MockInviteError }));
+vi.mock("@/lib/wishes/wish-store", () => ({ runWish: mocks.runWish, WishError: mocks.MockWishError }));
 
 vi.mock("@/lib/db/kv-server", () => ({
   KvUnauthenticatedError: mocks.MockKvUnauthenticatedError,
@@ -67,19 +67,19 @@ describe("POST /api/conversations/start", () => {
     expect(mocks.runConversationFromApi).toHaveBeenCalledWith({ threadId: THREAD_ID });
   });
 
-  it("`{ inviteId }` は、誘いの内容で会話を作る", async () => {
+  it("`{ wishId }` は、願い事の内容で会話を作る", async () => {
     mocks.runConversationFromApi.mockResolvedValue({ eventId: THREAD_ID, threadId: THREAD_ID });
-    mocks.runInvite.mockImplementation(async (id: string, run: (invite: unknown) => unknown) => run({ id }));
-    const res = await POST(makeRequest({ inviteId: THREAD_ID, weather: "rain" }));
+    mocks.runWish.mockImplementation(async (id: string, run: (wish: unknown) => unknown) => run({ id }));
+    const res = await POST(makeRequest({ wishId: THREAD_ID, weather: "rain" }));
     expect(res.status).toBe(200);
-    expect(mocks.runConversationFromApi).toHaveBeenCalledWith({ invite: { id: THREAD_ID }, weather: "rain" });
+    expect(mocks.runConversationFromApi).toHaveBeenCalledWith({ wish: { id: THREAD_ID }, weather: "rain" });
   });
 
-  it("まだ会う時刻でない誘いは 409 を返す", async () => {
-    mocks.runInvite.mockRejectedValue(new mocks.MockInviteError("invite_not_due", 409));
-    const res = await POST(makeRequest({ inviteId: THREAD_ID }));
+  it("まだ起こる時刻でない願い事は 409 を返す", async () => {
+    mocks.runWish.mockRejectedValue(new mocks.MockWishError("wish_not_due", 409));
+    const res = await POST(makeRequest({ wishId: THREAD_ID }));
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "invite_not_due" });
+    expect(await res.json()).toEqual({ error: "wish_not_due" });
   });
 
   it("`{ participants }` を受理する", async () => {

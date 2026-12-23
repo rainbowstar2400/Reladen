@@ -17,3 +17,9 @@ function logicalDay(date: Date, rollover: DayRollover): number {
 export function isSameLogicalDay(a: Date, b: Date, rollover: DayRollover): boolean {
   return logicalDay(a, rollover) === logicalDay(b, rollover);
 }
+
+/** 次に「1日」が切り替わる時刻 */
+export function nextRollover(now: Date, rollover: DayRollover): Date {
+  const offset = (9 - Number(rollover.slice(0, 2))) * HOUR_MS;
+  return new Date((logicalDay(now, rollover) + 1) * 24 * HOUR_MS - offset);
+}

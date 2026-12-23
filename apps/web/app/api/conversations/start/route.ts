@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { weatherKindEnum } from '@repo/shared/types';
-import { InviteError, runInvite } from '@/lib/invites/invite-store';
+import { WishError, runWish } from '@/lib/wishes/wish-store';
 import { ConversationStartError, runConversationFromApi } from '@/lib/conversation/run-conversation';
 import { KvUnauthenticatedError } from '@/lib/db/kv-server';
 
@@ -13,7 +13,7 @@ const startConversationSchema = z.union([
     participants: z.tuple([z.string().uuid(), z.string().uuid()]),
   }).strict(),
   z.object({
-    inviteId: z.string().uuid(),
+    wishId: z.string().uuid(),
     weather: weatherKindEnum.optional(),
   }).strict(),
 ]);
@@ -36,14 +36,14 @@ export async function POST(req: Request) {
 
   try {
     const input = parsed.data;
-    const { eventId, threadId: ensuredThreadId } = "inviteId" in input
-      ? await runInvite(input.inviteId, (invite) => runConversationFromApi({ invite, weather: input.weather }))
+    const { eventId, threadId: ensuredThreadId } = "wishId" in input
+      ? await runWish(input.wishId, (wish) => runConversationFromApi({ wish, weather: input.weather }))
       : await runConversationFromApi(input);
 
     return NextResponse.json({ eventId, threadId: ensuredThreadId });
   } catch (error) {
     // 別のタブが先に作ったなど、よくある行き違い
-    if (error instanceof InviteError) {
+    if (error instanceof WishError) {
       return NextResponse.json({ error: error.code }, { status: error.status });
     }
 

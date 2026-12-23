@@ -8,7 +8,7 @@ import { DeskPanelVisibilityProvider } from '@/components/room/desk-panel-contex
 import { DeskTransitionProvider } from '@/components/room/room-transition-context';
 import { OnboardingCurtain } from '@/components/room/onboarding-curtain';
 
-type RoomFace = 'front' | 'right' | 'left';
+type RoomFace = 'front' | 'right' | 'left' | 'bottom';
 
 type RoomStageProps = {
   activeFace: RoomFace;
@@ -23,12 +23,22 @@ const FACE_ROTATION: Record<RoomFace, { y: number; x: number }> = {
   front: { y: 0, x: 0 },
   right: { y: -90, x: 8 },
   left: { y: 90, x: 8 },
+  bottom: { y: 0, x: 8 },
 };
 
 const FACE_TRANSFORMS: Record<RoomFace, string> = {
   front: 'rotateY(0deg) translateZ(0px)',
   right: 'rotateY(90deg) translateZ(0px)',
   left: 'rotateY(-90deg) translateZ(0px)',
+  bottom: 'rotateX(-90deg) translateZ(0px)',
+};
+
+/** 机のパネルが出入りする方向 */
+const DESK_OFFSETS: Record<RoomFace, { x?: string; y?: string }> = {
+  front: {},
+  right: { x: '100%' },
+  left: { x: '-100%' },
+  bottom: { y: '100%' },
 };
 
 export function RoomStage({ activeFace, children, showCurtain = false, onCurtainComplete }: RoomStageProps) {
@@ -232,8 +242,8 @@ export function RoomStage({ activeFace, children, showCurtain = false, onCurtain
               <motion.div
                 key={`desk-outgoing-${outgoingToRender.face}`}
                 className="absolute inset-0"
-                initial={{ x: 0 }}
-                animate={{ x: outgoingToRender.face === 'right' ? '100%' : '-100%' }}
+                initial={{ x: 0, y: 0 }}
+                animate={DESK_OFFSETS[outgoingToRender.face]}
                 transition={{ duration: deskSlideSeconds, ease: 'easeInOut' }}
                 style={{ pointerEvents: 'none' }}
               >
@@ -246,8 +256,8 @@ export function RoomStage({ activeFace, children, showCurtain = false, onCurtain
               <motion.div
                 key={`desk-incoming-${activeFace}`}
                 className="absolute inset-0"
-                initial={{ x: activeFace === 'right' ? '100%' : '-100%' }}
-                animate={{ x: 0 }}
+                initial={DESK_OFFSETS[activeFace]}
+                animate={{ x: 0, y: 0 }}
                 transition={{ duration: deskSlideSeconds, ease: 'easeOut' }}
               >
                 <DeskPanelVisibilityProvider visible={!deskContentHidden}>

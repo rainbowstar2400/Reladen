@@ -103,13 +103,15 @@ describe("conversation-prompt", () => {
     expect(prompt).toContain("悩みがA本人や、Aとの関係のことだと読めるときは");
   });
 
-  it("誘いの場面と、初対面であることを伝える", () => {
+  it("願い事が起きた場面を伝え、住人が知らないことも伝える", () => {
     const input = createInput();
-    expect(buildUserPrompt(input)).not.toContain("【管理人の誘い】");
-    input.invite = { wish: "並んで夜空を見上げる", firstMeeting: false };
-    expect(buildUserPrompt(input)).toContain("管理人が見たがっている場面: 「並んで夜空を見上げる」");
-    expect(buildUserPrompt(input)).not.toContain("初対面");
-    input.invite.firstMeeting = true;
+    expect(buildUserPrompt(input)).not.toContain("【この場面】");
+    input.wish = { text: "並んで夜空を見てほしい", firstMeeting: false };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("次の場面を描く: 「並んで夜空を見てほしい」");
+    expect(prompt).toContain("頼まれたことも知らない");
+    expect(prompt).not.toContain("初対面");
+    input.wish.firstMeeting = true;
     expect(buildUserPrompt(input)).toContain("関係性: 初対面");
     expect(buildUserPrompt(input)).toContain("2人は今日が初対面");
   });

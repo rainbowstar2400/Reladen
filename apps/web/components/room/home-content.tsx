@@ -14,9 +14,6 @@ import { listLocal } from '@/lib/db-local';
 import { useFeelings } from '@/lib/data/feelings';
 import { GlassPanel } from '@/components/ui-demo/glass-panel';
 import { PanelHeader } from '@/components/ui-demo/panel-header';
-import { useInvites } from '@/lib/invites/use-invites';
-import { findOpenInvite } from '@repo/shared/logic/invite';
-import { InvitePanel } from '@/components/room/invite-panel';
 import { useDeskTransition } from '@/components/room/room-transition-context';
 import type { LogDetail } from '@/components/logs/log-detail-panel';
 import type { ConsultDetail } from '@/components/consults/consult-detail-panel';
@@ -69,7 +66,7 @@ type ResidentStatusItem = {
   trustToPlayer?: number;
 };
 
-type HomePanelMode = 'none' | 'right-detail' | 'right-peek' | 'popup-consult' | 'popup-invite';
+type HomePanelMode = 'none' | 'right-detail' | 'right-peek' | 'popup-consult';
 
 // モックデータは廃止: 未登録時は空状態メッセージを表示する
 
@@ -119,12 +116,10 @@ export function HomeContent() {
   const { data: weatherState } = useWorldWeather();
   const { data: notifications = [], isLoading: isLoadingNotifications } = useNotifications();
   const markRead = useMarkNotificationRead();
-  const { sync, syncNow } = useSync();
+  const { sync } = useSync();
   const queryClient = useQueryClient();
   const { data: residents = [] } = useResidents();
   const { data: feelings = [] } = useFeelings();
-  const { data: invites = [] } = useInvites();
-  const openInvite = findOpenInvite(invites);
 
   // Tutorial mode: logged in, name set, but onboarding not completed (< 2 residents)
   const isTutorialMode = Boolean(user && playerProfile && !playerProfile.onboarding_completed);
@@ -274,7 +269,6 @@ export function HomeContent() {
   const isRightDetail = panelMode === 'right-detail';
   const isRightPeek = panelMode === 'right-peek';
   const isPopupConsult = panelMode === 'popup-consult';
-  const isPopupInvite = panelMode === 'popup-invite';
   const showFloatingLayer = isRightDetail || isRightPeek;
   const floatingPanelStyle = isRightDetail
     ? {
@@ -654,6 +648,7 @@ export function HomeContent() {
   useEffect(() => {
     router.prefetch('/reports');
     router.prefetch('/office');
+    router.prefetch('/wishes');
   }, [router]);
 
   const navigateDesk = useCallback(
@@ -726,34 +721,13 @@ export function HomeContent() {
           <PanelHeader
             icon="🗨️"
             title="会話"
-            right={
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-black/60">未読 {unreadConversation} 件</span>
-                <button
-                  type="button"
-                  disabled={residents.length < 2}
-                  onClick={() => {
-                    closePanel();
-                    setPanelMode('popup-invite');
-                  }}
-                  className="rounded-[10px] border border-black/10 bg-white/60 px-3 py-1 text-[14px] font-medium transition hover:-translate-y-0.5 hover:bg-white/75 disabled:opacity-50"
-                >
-                  誘う
-                </button>
-              </div>
-            }
+            right={<span className="text-sm text-black/60">未読 {unreadConversation} 件</span>}
           />
 
           {isLoadingNotifications && (
             <div className="rounded-[14px] border border-white/50 bg-white/25 px-4 py-3 text-base text-black/55 shadow-[inset_0_0_24px_rgba(255,255,255,0.35)]">
               読み込み中…
             </div>
-          )}
-
-          {openInvite && (
-            <p className="px-1 text-[14px] text-black/60">
-              {openInvite.participants.map((id) => residentNameMap[id] ?? '住人').join('と')}を誘っています
-            </p>
           )}
 
           {!isLoadingNotifications && conversationCards.length === 0 && (
@@ -786,7 +760,7 @@ export function HomeContent() {
                   const title = getNotificationTitle(n, residentNameMap);
                   const linkedEventId =
                     n.linkedEventId ?? (n as any)?.payload?.eventId ?? (n as any)?.eventId;
-                  // 誘った2人は、通知が届くより前に会っていることがある
+                  // 願い事の会話は、通知が届くより前の時刻に起きていることがある
                   const time = formatCardTime((linkedEventId && conversationTimeMap[linkedEventId]) || n.occurredAt);
                   const lines = (linkedEventId && conversationLineMap[linkedEventId])
                     ? conversationLineMap[linkedEventId]
@@ -1026,36 +1000,6 @@ export function HomeContent() {
               </>
             )}
 
-            {isPopupInvite && (
-              <>
-                {/* ぼかしはパネルと別の層にする。入れ子にすると、パネル越しに後ろの文字が透ける */}
-                <motion.div
-                  key="invite-backdrop"
-                  className="absolute inset-0 z-30 rounded-[24px] bg-white/10 backdrop-blur-[6px]"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={closePanel}
-                />
-                <motion.div
-                  key="invite-panel"
-                  className="pointer-events-none absolute inset-0 z-40 flex items-start justify-center"
-                  initial={{ y: 24 }}
-                  animate={{ y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
-                >
-                  <GlassPanel className="pointer-events-auto w-[min(520px,86vw)] bg-white/70 text-slate-700 backdrop-blur-[28px]">
-                    <InvitePanel
-                      candidates={residentStatusList}
-                      onClose={closePanel}
-                      onPlaced={async () => { await syncNow(); }}
-                    />
-                  </GlassPanel>
-                </motion.div>
-              </>
-            )}
-
             {isPopupConsult && consultDetail && (
               <>
                 <motion.div
@@ -1185,14 +1129,24 @@ export function HomeContent() {
           {navigatingTo === '/reports' ? '移動中…' : '← 日報'}
         </button>
 
-        <GlassPanel className="min-w-[220px] px-9 py-5 text-center text-[#243749]">
-          <div className="text-xl tracking-[0.5px]">
-            {now ? now.toLocaleDateString() : '----/--/--'}
-          </div>
-          <div className="text-[32px] font-semibold">
-            {now ? now.toLocaleTimeString() : '--:--:--'}
-          </div>
-        </GlassPanel>
+        <div className="relative">
+          <GlassPanel className="min-w-[220px] px-9 py-5 text-center text-[#243749]">
+            <div className="text-xl tracking-[0.5px]">
+              {now ? now.toLocaleDateString() : '----/--/--'}
+            </div>
+            <div className="text-[32px] font-semibold">
+              {now ? now.toLocaleTimeString() : '--:--:--'}
+            </div>
+          </GlassPanel>
+          {/* 願い事の入口。見た目は仮のもの */}
+          <button
+            type="button"
+            aria-label="願い事"
+            title="願い事"
+            onClick={() => navigateDesk('/wishes', 'desk')}
+            className="absolute bottom-4 left-[calc(100%+28px)] h-11 w-11 rounded-[10px] border border-white/60 bg-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_12px_rgba(30,16,4,0.25)] backdrop-blur-[18px] transition hover:-translate-y-0.5 hover:bg-white/40"
+          />
+        </div>
 
         <button
           type="button"

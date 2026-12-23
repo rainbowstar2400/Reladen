@@ -50,8 +50,7 @@ export default function PlayguidePage() {
                                 <span className="font-bold block mb-1 text-primary">● 会話</span>
                                 <span className="text-muted-foreground text-sm">
                                     住人どうしの会話が届くエリアです。<br />
-                                    選ぶと、会話の内容を読むことができます。<br />
-                                    「誘う」を押すと、2人を選んで、見たい場面を伝えることができます（1日1回）。2人はそのうち会い、そのときの会話が届きます。どう過ごすかは2人しだいです。
+                                    選ぶと、会話の内容を読むことができます。
                                 </span>
                             </li>
                             <li className="bg-card p-4 rounded-lg border shadow-sm">
@@ -171,7 +170,7 @@ export default function PlayguidePage() {
                             </div>
                             <div className="bg-muted/50 p-3 rounded border">
                                 <dt className="font-bold">日付区切り時刻</dt>
-                                <dd className="text-sm text-muted-foreground mt-1">「誘う」や相談の「1日1回」が、何時に切り替わるかを選べます。</dd>
+                                <dd className="text-sm text-muted-foreground mt-1">願い事や相談の「1日1回」が、何時に切り替わるかを選べます。</dd>
                             </div>
                             <div className="bg-muted/50 p-3 rounded border">
                                 <dt className="font-bold">同期設定・アカウント</dt>
@@ -814,7 +813,7 @@ export default function PlayguidePage() {
                             </h3>
                             <p className="text-sm text-muted-foreground leading-relaxed">
                                 関係や印象は、住人どうしの会話などがきっかけで少しずつ変化していきます。<br />
-                                直接操作することはできませんが、ホームの「誘う」で会話のきっかけを作ることができます。面識のない2人を誘うと、顔見知りになります。
+                                直接操作することはできませんが、「願い事」に、誰と誰に何をしてほしいかを書いておけます。次の日、そのとおりに起こることも、起こらないこともあります。
                             </p>
                         </div>
                     </div>

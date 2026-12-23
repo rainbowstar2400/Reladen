@@ -25,7 +25,7 @@ import {
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
 import type { WeatherKind } from "@repo/shared/types";
-import type { Invite } from "@repo/shared/logic/invite";
+import type { Wish } from "@repo/shared/logic/wish";
 import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
 import { buildConversationStructure, determineInitiator, type StructureInput } from "@repo/shared/logic/conversation-structure";
 import { shouldGeneratePromise, determineConversationType, type ConversationType } from "@repo/shared/logic/promise";
@@ -98,8 +98,8 @@ export type RunConversationArgs = {
   threadStatus?: "ongoing" | "done" | null;
   /** プレイヤーが答えた相談（あれば、その後の様子を会話に反映する） */
   consultEcho?: ConsultEcho | null;
-  /** プレイヤーの誘い（あれば話題の抽選をせず、この場面を描く） */
-  invite?: { wish: string; firstMeeting: boolean } | null;
+  /** 願い事（あれば話題の抽選をせず、この場面を描く） */
+  wish?: { text: string; firstMeeting: boolean } | null;
 };
 
 export type RunCharacterProfile = {
@@ -144,8 +144,8 @@ export type RunConversationResult = {
 export type RunConversationApiArgs =
   | { threadId: string }
   | { participants: [string, string] }
-  /** 置いておいた誘い。会う時刻の出来事として会話を作る */
-  | { invite: Invite; weather?: WeatherKind };
+  /** 願い事。起こる時刻の出来事として会話を作る */
+  | { wish: Wish; weather?: WeatherKind };
 
 /** APIルートへの返却 */
 export type RunConversationApiResult = {
@@ -859,12 +859,12 @@ export async function runConversation(
     currentDate: args.currentDate,
   };
 
-  const { selected: selectedTopic, candidates: topicCandidates }: ReturnType<typeof selectTopic> = args.invite
-    ? { selected: { source: "small_talk", label: args.invite.wish }, candidates: [] }
+  const { selected: selectedTopic, candidates: topicCandidates }: ReturnType<typeof selectTopic> = args.wish
+    ? { selected: { source: "small_talk", label: args.wish.text }, candidates: [] }
     : selectTopic(topicInput, seedInitiator, seedResponder);
 
-  // 相談のその後は、相談した本人から話し始める。約束や前回の続き、プレイヤーの誘いがあるときはそちらを優先する
-  const consultEcho = !args.invite && args.threadStatus !== "ongoing" && selectedTopic.source !== "continuation"
+  // 相談のその後は、相談した本人から話し始める。約束や前回の続き、願い事があるときはそちらを優先する
+  const consultEcho = !args.wish && args.threadStatus !== "ongoing" && selectedTopic.source !== "continuation"
     ? args.consultEcho ?? null
     : null;
   const topic: SelectedTopic = consultEcho
@@ -879,7 +879,7 @@ export async function runConversation(
     relation: args.relation,
     topic,
     initiatorOverrideId: initiatorId,
-    bothWilling: Boolean(args.invite),
+    bothWilling: Boolean(args.wish),
   };
   const structure = buildConversationStructure(structureInput);
 
@@ -918,7 +918,7 @@ export async function runConversation(
     conversationType,
     nicknames: args.nicknames,
     consultEcho,
-    invite: args.invite ?? null,
+    wish: args.wish ?? null,
   };
 
   // 一人称マップ
@@ -1200,7 +1200,7 @@ async function persistTransitionResult(params: {
   }
 }
 
-/** 誘いで初めて会った2人を、関係なしから顔見知りにする */
+/** 願い事で初めて会った2人を、関係なしから顔見知りにする */
 async function persistFirstMeeting(participants: [string, string]): Promise<void> {
   const [a, b] = participants;
   const now = new Date().toISOString();
@@ -1249,12 +1249,12 @@ export async function runConversationFromApi(
     participants = threadContext.participants;
     threadStatus = threadContext.status;
   } else {
-    participants = "invite" in args ? args.invite.participants : args.participants;
+    participants = "wish" in args ? args.wish.participants : args.participants;
   }
 
-  const invite = "invite" in args ? args.invite : undefined;
-  // 誘いは、画面を閉じている間に時刻が来ていることがある。その場合も、会った時刻の会話として作る
-  const now = invite ? new Date(invite.scheduledAt) : new Date();
+  const wish = "wish" in args ? args.wish : undefined;
+  // 願い事は、画面を閉じている間に時刻が来ていることがある。その場合も、起きた時刻の会話として作る
+  const now = wish ? new Date(wish.scheduledAt) : new Date();
 
   // 1) プロフィール読み込み
   const { profiles: characters, nameMap } = await loadCharacterProfiles(participants);
@@ -1269,8 +1269,8 @@ export async function runConversationFromApi(
   } catch (error) {
     console.warn("[runConversationFromApi] Failed to load relation.", error);
   }
-  // 面識のない2人でも、プレイヤーが誘えば出会える。会話のあとで顔見知りになる
-  const firstMeeting = Boolean(invite) && relationData?.type === "none";
+  // 面識のない2人でも、願い事が起きれば出会える。会話のあとで顔見知りになる
+  const firstMeeting = Boolean(wish) && relationData?.type === "none";
   const relationType = firstMeeting ? "acquaintance" : relationData?.type;
   if (relationType === "none") {
     throw new Error("[runConversationFromApi] Conversation aborted because relation is 'none'.");
@@ -1303,7 +1303,7 @@ export async function runConversationFromApi(
 
   // 4) 環境決定
   const environment: { timeOfDay: string; weather?: string } = determineEnvironment(now);
-  if ("invite" in args && args.weather) environment.weather = WEATHER_LABELS[args.weather];
+  if ("wish" in args && args.weather) environment.weather = WEATHER_LABELS[args.weather];
   const jst = getJstParts(now);
   const gameDate = `${jst.month}月${jst.day}日`;
 
@@ -1361,8 +1361,8 @@ export async function runConversationFromApi(
 
   // 8) シチュエーション生成（GPT）
   let situation: string | undefined;
-  if (invite) {
-    situation = `管理人に誘われて、2人で一緒にいる（${invite.wish}）`;
+  if (wish) {
+    situation = `2人が一緒にいる（${wish.text}）`;
   } else try {
     const charA = characters[participants[0]];
     const charB = characters[participants[1]];
@@ -1406,7 +1406,7 @@ export async function runConversationFromApi(
     nicknames: nicknameInfo,
     threadStatus,
     consultEcho,
-    invite: invite ? { wish: invite.wish, firstMeeting } : null,
+    wish: wish ? { text: wish.text, firstMeeting } : null,
   });
 
   // 10) 評価
@@ -1461,8 +1461,8 @@ export async function runConversationFromApi(
     evalResult,
     situation,
     consultEchoId: result.consultEchoId,
-    invite: invite ? { id: invite.id, wish: invite.wish } : null,
-    occurredAt: invite ? now : undefined,
+    wish: wish ? { id: wish.id, text: wish.text } : null,
+    occurredAt: wish ? now : undefined,
   });
 
   if (firstMeeting) {

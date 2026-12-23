@@ -92,7 +92,7 @@ export function ResidentCombobox({
         }}
         onBlur={close}
         onKeyDown={onKeyDown}
-        className="w-full rounded-[10px] border border-black/10 bg-white/70 py-2 pl-3 pr-9 text-base disabled:opacity-60"
+        className="w-full rounded-[10px] border border-black/10 bg-white/70 py-2 pl-3 pr-9 text-base text-slate-700 placeholder:text-slate-500 disabled:opacity-60"
       />
       <ChevronDown
         className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -105,7 +105,7 @@ export function ResidentCombobox({
           aria-label={label}
           // 一覧を押しても入力欄のフォーカスを外さない（外れると、選ぶ前に閉じる）
           onMouseDown={(event) => event.preventDefault()}
-          className="desk-panel-scroll absolute inset-x-0 top-full z-20 mt-1 max-h-[200px] overflow-y-auto rounded-[10px] border border-black/10 bg-white p-1 shadow-[0_12px_24px_rgba(6,18,32,0.2)]"
+          className="desk-panel-scroll absolute inset-x-0 top-full z-20 mt-1 max-h-[200px] overflow-y-auto rounded-[10px] border border-black/10 bg-white p-1 text-slate-700 shadow-[0_12px_24px_rgba(6,18,32,0.2)]"
         >
           {matches.length === 0 && <li className="px-3 py-2 text-sm text-slate-600">見つかりません</li>}
           {matches.map((option, index) => (

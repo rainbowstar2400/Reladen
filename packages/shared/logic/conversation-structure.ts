@@ -261,7 +261,7 @@ export type StructureInput = {
   relation: RelationContext;
   topic: SelectedTopic;
   initiatorOverrideId?: string;
-  /** 2人とも誘いに応じて来ている。面倒がる・突っかかる態度から始めない */
+  /** 2人とも自分から一緒にいる。面倒がる・突っかかる態度から始めない */
   bothWilling?: boolean;
 };
 
