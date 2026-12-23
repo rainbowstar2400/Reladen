@@ -88,7 +88,7 @@ vi.mock("@repo/shared/logic/promise", async () => {
 import {
   ConversationStartError,
   runConversation,
-  runConversationFromApi,
+  previewWish, runConversationFromApi,
 } from "@/lib/conversation/run-conversation";
 
 const A_ID = "11111111-1111-4111-8111-111111111111";
@@ -464,6 +464,19 @@ describe("run-conversation", () => {
 
       expect(mocks.callGptForConversation.mock.calls[0][0].wish.firstMeeting).toBe(true);
       expect(mocks.putKV).toHaveBeenCalledWith("relations", expect.objectContaining({ id: "r", type: "acquaintance" }));
+    });
+
+    it("試し見は、初対面の2人でも会話を返し、何も保存しない", async () => {
+      withTable("relations", [{ id: "r", a_id: A_ID, b_id: B_ID, type: "none", deleted: false }]);
+
+      const preview = await previewWish({ wish, weather: "cloudy" });
+
+      expect(preview.lines.length).toBeGreaterThan(0);
+      expect(mocks.callGptForConversation.mock.calls[0][0].wish.firstMeeting).toBe(true);
+      expect(mocks.persistConversation).not.toHaveBeenCalled();
+      expect(mocks.putKV).not.toHaveBeenCalled();
+      expect(mocks.generateSnippetsIfStale).not.toHaveBeenCalled();
+      expect(mocks.generateRecentEventsIfStale).not.toHaveBeenCalled();
     });
 
     it("願い事がなければ、関係なしの2人はこれまでどおり会話しない", async () => {

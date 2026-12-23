@@ -1232,14 +1232,17 @@ async function persistFirstMeeting(participants: [string, string]): Promise<void
 // APIルート用エントリポイント（KVからデータ読み込み → パイプライン → 永続化）
 // ---------------------------------------------------------------------------
 
+/** 会話を作るのに必要な、願い事の情報 */
+type WishScene = Pick<Wish, "participants" | "text" | "scheduledAt">;
+
 /**
- * APIルートから呼ばれるメインエントリポイント。
- * KVストアからプロフィール・関係性・好感度を読み込み、
- * パイプラインを実行し、結果を永続化して返す。
+ * KVストアからプロフィール・関係性・好感度を読み込み、会話を生成・評価する。
+ * 会話や関係は保存しない。refreshBackground なら、古くなった出来事などの下地は更新して保存する。
  */
-export async function runConversationFromApi(
-  args: RunConversationApiArgs,
-): Promise<RunConversationApiResult> {
+async function generateConversation(
+  args: Exclude<RunConversationApiArgs, { wish: Wish }> | { wish: WishScene; weather?: WeatherKind },
+  options: { refreshBackground: boolean },
+) {
   let threadId: string | undefined;
   let threadStatus: "ongoing" | "done" | null = null;
   let participants: [string, string];
@@ -1312,15 +1315,17 @@ export async function runConversationFromApi(
     await loadConversationHistory(participants);
 
   // 6) バッチ生成（スニペット + 最近の出来事）
-  try {
-    await generateSnippetsIfStale();
-  } catch (error) {
-    console.warn("[runConversationFromApi] Failed to generate snippets.", error);
-  }
-  try {
-    await generateRecentEventsIfStale();
-  } catch (error) {
-    console.warn("[runConversationFromApi] Failed to generate recent events.", error);
+  if (options.refreshBackground) {
+    try {
+      await generateSnippetsIfStale();
+    } catch (error) {
+      console.warn("[runConversationFromApi] Failed to generate snippets.", error);
+    }
+    try {
+      await generateRecentEventsIfStale();
+    } catch (error) {
+      console.warn("[runConversationFromApi] Failed to generate recent events.", error);
+    }
   }
 
   // 7) スニペット + オフスクリーン知識 + 最近の出来事の取得
@@ -1454,6 +1459,28 @@ export async function runConversationFromApi(
     },
   };
   const evalResult = evaluateConversation(evalInput);
+
+  return { participants, characters, relationType, feelings, firstMeeting, situation, now, result, evalResult };
+}
+
+/** 願い事が起きたときの会話を試しに作る。会話・関係・好感度のどれも保存しない */
+export async function previewWish(args: { wish: WishScene; weather?: WeatherKind }) {
+  const { result, evalResult } = await generateConversation(args, { refreshBackground: false });
+  return {
+    topic: result.output.topic,
+    lines: result.output.lines,
+    systemLine: evalResult.systemLine,
+  };
+}
+
+/** APIルートから呼ばれるメインエントリポイント。会話を生成し、結果を永続化して返す */
+export async function runConversationFromApi(
+  args: RunConversationApiArgs,
+): Promise<RunConversationApiResult> {
+  const wish = "wish" in args ? args.wish : undefined;
+  const {
+    participants, characters, relationType, feelings, firstMeeting, situation, now, result, evalResult,
+  } = await generateConversation(args, { refreshBackground: true });
 
   // 11) 永続化
   const { eventId } = await persistConversation({
