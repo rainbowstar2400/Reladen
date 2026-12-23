@@ -139,4 +139,10 @@ describe("conversation-prompt", () => {
     input.wish = { text: "空を見てほしい", firstMeeting: true };
     expect(buildUserPrompt(input)).toContain("相手が名乗るまでは名前で呼ばない");
   });
+
+  it("行動は必須にせず、セリフから分かるように書かせる", () => {
+    const prompt = buildUserPrompt(createInput());
+    expect(prompt).toContain("合わなければ入れない");
+    expect(prompt).toContain("行動は、セリフを読めば分かるように書く");
+  });
 });
