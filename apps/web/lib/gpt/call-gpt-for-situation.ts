@@ -3,9 +3,10 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 
-const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...AUX_CLIENT_OPTIONS });
 
 export type SituationInput = {
   characterA: { name: string; occupation?: string | null; interests: string[] };

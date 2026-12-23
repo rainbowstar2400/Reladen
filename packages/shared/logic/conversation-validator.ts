@@ -83,7 +83,8 @@ function validateTurnCount(
     return {
       rule: "turn_count",
       message: `発話数は12〜16であるべきですが、${count}発話です`,
-      severity: count < 8 || count > 20 ? "error" : "warning",
+      // 長いだけなら読めるので、料金が倍になる作り直しはしない
+      severity: count < 8 ? "error" : "warning",
     };
   }
   return null;
