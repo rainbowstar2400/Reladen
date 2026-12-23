@@ -38,9 +38,11 @@ function toSpeechProfile(preset: any): SpeechProfile | null {
 
 export async function loadConsultCharacter(resident: any): Promise<ConsultCharacter> {
   const load = (id: unknown) => (typeof id === "string" ? getKV<any>("presets", id) : null);
-  const [speech, firstPerson, occupation] = await Promise.all([
+  const [speech, firstPerson, occupation, nicknames, residents] = await Promise.all([
     load(resident.speech_preset), load(resident.first_person), load(resident.occupation),
+    listActiveKV<any>("nicknames"), listActiveKV<any>("residents"),
   ]);
+  const names = new Map<string, string>(residents.map((r) => [r.id, r.name]));
   return {
     name: resident.name ?? "住人",
     gender: GENDER_LABELS[resident.gender] ?? null,
@@ -51,6 +53,9 @@ export async function loadConsultCharacter(resident: any): Promise<ConsultCharac
     traits: resident.traits ?? {},
     speechProfile: toSpeechProfile(speech),
     notes: parseProfileNotes(resident.profile_notes),
+    calls: nicknames
+      .filter((n) => n.from_id === resident.id && n.nickname && names.has(n.to_id))
+      .map((n) => ({ name: names.get(n.to_id) ?? "", call: n.nickname })),
   };
 }
 
@@ -61,21 +66,23 @@ export function getTrust(resident: any) {
 }
 
 /** その子の話の種を選ぶ。その子の情報も最近の会話もなければ、決まった一覧から選ぶ */
-export async function loadConsultMaterial(resident: any): Promise<ConsultMaterial> {
-  const loadEvents = async (kind: "conversation" | "consult", limit: number) => {
+export async function loadConsultMaterial(resident: any, now: Date): Promise<ConsultMaterial> {
+  const loadEvents = async (kind: "conversation" | "consult", limit: number, maxAgeDays: number) => {
     const { data, error } = await sbServer()
       .from("events")
       .select("*")
       .eq("kind", kind)
       .eq("deleted", false)
       .contains("payload", { participants: [resident.id] })
+      .gte("updated_at", new Date(now.getTime() - maxAgeDays * 24 * 60 * 60 * 1000).toISOString())
       .order("updated_at", { ascending: false })
       .limit(limit);
     if (error) throw error;
     return (data ?? []) as any[];
   };
   const [conversations, consults, residents] = await Promise.all([
-    loadEvents("conversation", 3), loadEvents("consult", 4), listActiveKV<any>("residents"),
+    // 何か月も前の会話を「最近のこと」として話さない
+    loadEvents("conversation", 3, 7), loadEvents("consult", 4, 60), listActiveKV<any>("residents"),
   ]);
   const nameMap = new Map<string, string>(residents.map((r) => [r.id, r.name]));
 

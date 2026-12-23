@@ -11,6 +11,7 @@ import {
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
 import { newId } from "@/lib/newId";
 import { getTrust, loadConsultCharacter, loadConsultMaterial, loadPlayerNameToAskCall } from "@/lib/consults/consult-character";
+import { describeNow } from "@repo/shared/logic/jst-time";
 import { buildPlayerCallChoices, PLAYER_CALL_CATEGORY } from "@repo/shared/logic/player-call";
 import { generateConsultTheme, generatePlayerCall } from "@/lib/gpt/call-gpt-for-consult";
 import {
@@ -101,6 +102,7 @@ export async function POST(req: Request) {
         trustBandTone,
         material: { label: trigger === "confession" ? "好きな人に告白するか迷っている" : "恋人と別れるか迷っている" },
         isTransition: true,
+        now: describeNow(now),
       });
       themeResult = { ...theme, choices: buildTransitionChoices(trigger) };
     } else if ((playerNameToAsk = await loadPlayerNameToAskCall(resident, now))) {
@@ -112,13 +114,14 @@ export async function POST(req: Request) {
       themeResult = { title: seed, content, choices: buildPlayerCallChoices(suggestion) };
     } else {
       // 日常相談: その子に書かれていることや、最近の会話を種にする
-      const material = await loadConsultMaterial(resident);
+      const material = await loadConsultMaterial(resident, now);
       category = material.category;
       seed = material.seed;
       themeResult = await generateConsultTheme({
         character,
         trustBandTone,
         material: { label: material.seed, detail: material.detail },
+        now: describeNow(now),
       });
     }
 

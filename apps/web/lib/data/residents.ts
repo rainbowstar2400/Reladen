@@ -62,7 +62,7 @@ function withNormalizedTrust<T extends Record<string, any>>(resident: T): T & Re
 }
 
 // データをフェッチする関数にロジックを追加
-async function fetchResidents() {
+export async function fetchResidents() {
   const items = await listLocal<Resident>('residents');
   const activeItems = items.filter((item) => !item.deleted);
 

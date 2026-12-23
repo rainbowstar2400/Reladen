@@ -4,11 +4,13 @@ const mocks = vi.hoisted(() => {
   const recentChain = {
     eq: vi.fn(),
     contains: vi.fn(),
+    gte: vi.fn(),
     order: vi.fn(),
     limit: vi.fn(),
   };
   recentChain.eq.mockReturnValue(recentChain);
   recentChain.contains.mockReturnValue(recentChain);
+  recentChain.gte.mockReturnValue(recentChain);
   recentChain.order.mockReturnValue(recentChain);
 
   return {
@@ -84,6 +86,7 @@ describe("POST /api/consults/generate", () => {
 
     mocks.recentChain.eq.mockReturnValue(mocks.recentChain);
     mocks.recentChain.contains.mockReturnValue(mocks.recentChain);
+    mocks.recentChain.gte.mockReturnValue(mocks.recentChain);
     mocks.recentChain.order.mockReturnValue(mocks.recentChain);
     mocks.recentChain.limit.mockResolvedValue({ data: [], error: null });
     mocks.recentSelect.mockReturnValue(mocks.recentChain);
@@ -223,6 +226,20 @@ describe("POST /api/consults/generate", () => {
 
     const notificationWrite = mocks.putKV.mock.calls.find(([table]) => table === "notifications");
     expect(notificationWrite?.[1]?.snippet).toBe("123456789012345678901234567890…");
+  });
+
+  it("呼び方と日付を渡し、古い会話は探さない", async () => {
+    mocks.listActiveKV.mockImplementation(async (table: string) =>
+      table === "nicknames" ? [{ from_id: RESIDENT_ID, to_id: TARGET_ID, nickname: "びーちゃん" }, { from_id: TARGET_ID, to_id: RESIDENT_ID, nickname: "x" }]
+        : table === "residents" ? [{ id: RESIDENT_ID, name: "住人A" }, { id: TARGET_ID, name: "住人B" }] : []);
+
+    await POST(makeRequest({ residentId: RESIDENT_ID }));
+
+    const input = mocks.generateConsultTheme.mock.calls[0][0];
+    expect(input.character.calls).toEqual([{ name: "住人B", call: "びーちゃん" }]);
+    expect(input.now).toMatch(/^\d+月\d+日（[春夏秋冬]）の/);
+    const oldest = mocks.recentChain.gte.mock.calls.map(([, iso]) => Date.now() - Date.parse(iso));
+    expect(Math.min(...oldest)).toBeLessThan(7.1 * 24 * 60 * 60 * 1000);
   });
 
   it("一人称・口調・本人の話の種を渡し、プレイヤーの名前は渡さない", async () => {

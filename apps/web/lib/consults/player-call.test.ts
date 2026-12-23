@@ -40,7 +40,7 @@ describe("resolvePlayerCall", () => {
 describe("呼び方の使われ方", () => {
   const character = { name: "A", traits: {} };
   const theme = (notes: object) =>
-    buildThemePrompt({ character: { ...character, notes }, trustBandTone: "", material: { label: "x" } }).system;
+    buildThemePrompt({ character: { ...character, notes }, trustBandTone: "", material: { label: "x" }, now: "" }).system;
 
   it("決まる前は「管理人さん」、決まったあとはその呼び方を使わせる", () => {
     expect(theme({})).toContain("呼ぶなら「管理人さん」");

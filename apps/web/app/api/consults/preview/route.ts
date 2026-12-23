@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getTrust, loadConsultCharacter, loadConsultMaterial, loadPlayerName } from '@/lib/consults/consult-character';
 import { TRUST_BAND_TONE } from '@repo/shared/logic/consult';
+import { describeNow } from '@repo/shared/logic/jst-time';
 import { buildPlayerCallChoices } from '@repo/shared/logic/player-call';
 import { PLAYER_CALL_MAX_LENGTH } from '@repo/shared/types/profile-notes';
 import { getKV, KvUnauthenticatedError } from '@/lib/db/kv-server';
@@ -46,9 +47,10 @@ export async function POST(req: Request) {
       });
       return NextResponse.json({ seed: '呼び方のこと', title: '呼び方のこと', content, suggestion, choices: buildPlayerCallChoices(suggestion) });
     }
-    const material = await loadConsultMaterial(resident);
+    const now = new Date();
+    const material = await loadConsultMaterial(resident, now);
     const theme = await generateConsultTheme({
-      character, trustBandTone, material: { label: material.seed, detail: material.detail },
+      character, trustBandTone, material: { label: material.seed, detail: material.detail }, now: describeNow(now),
     });
     return NextResponse.json({ seed: material.seed, ...theme });
   } catch (error) {

@@ -22,6 +22,8 @@ export type ConsultCharacter = {
   traits: Partial<Traits>;
   speechProfile?: SpeechProfile | null;
   notes?: ProfileNotes;
+  /** ほかの住人の呼び方 */
+  calls?: { name: string; call: string }[];
 };
 
 function formatCharacter(c: ConsultCharacter): string {
@@ -31,6 +33,9 @@ function formatCharacter(c: ConsultCharacter): string {
     c.firstPerson ? `一人称: 「${c.firstPerson}」（使うなら必ずこれ）` : null,
     ...(c.speechProfile ? formatSpeechProfileLines(c.speechProfile, Boolean(c.notes?.lines?.usual)) : []),
     ...formatCharacterLines(c.notes),
+    c.calls?.length
+      ? `ほかの人の呼び方（必ずこの通りに呼ぶ）: ${c.calls.map(({ name, call }) => `${name}のことは「${call}」`).join("、")}`
+      : null,
     `性格: ${formatTraitDescriptions(c.traits, c.notes?.traits)}`,
     c.mbti ? `MBTI: ${formatMbtiDescription(c.mbti)}` : null,
     c.notes?.about ? `この人について（書き手だけが知っている背景。本人は口にしない）: ${c.notes.about}` : null,
@@ -64,13 +69,15 @@ export type ThemePromptInput = {
   material: { label: string; detail?: string | null };
   /** 告白・別れの相談。選択肢が決まっているため、何を迷っているかまで伝える */
   isTransition?: boolean;
+  /** 今の日付と時間帯（例: 12月24日（冬）の夜） */
+  now: string;
 };
 
 export function buildThemePrompt(input: ThemePromptInput): {
   system: string;
   user: string;
 } {
-  const { character, trustBandTone, material, isTransition } = input;
+  const { character, trustBandTone, material, isTransition, now } = input;
 
   const scene = isTransition
     ? "住人が、決めかねていることを管理人に話しに来た場面です。何を迷っているのかは、管理人に伝わるように言います。"
@@ -97,6 +104,7 @@ export function buildThemePrompt(input: ThemePromptInput): {
 - 1〜3文、30〜90文字
 - 最後は、管理人が答えられる質問を1つだけ。自分で結論や提案を出して終わらない
 - 「話の種」から、この人なら何が気になるかを1つに絞る。種に書かれた事実を並べない。書かれていない大きな出来事や悩みを作らない
+- 季節や時間に合わないことを言わない
 - 「相談いい？」「ちょっと聞いてよ」のような前置きに文字を使わず、用件から入る
 ${voiceRules(character.notes?.playerCall)}
 
@@ -114,6 +122,7 @@ JSON以外の出力は一切不要`;
 
   const user = `${formatCharacter(character)}
 管理人への態度: ${trustBandTone}
+今: ${now}
 
 話の種: ${material.label}${material.detail ? `\n${material.detail}` : ""}`;
 
