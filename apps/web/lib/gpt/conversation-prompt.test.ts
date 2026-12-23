@@ -55,16 +55,16 @@ function createInput(): PromptInput {
 }
 
 describe("conversation-prompt", () => {
-  it("system prompt に 20〜30文字目安 / 40文字上限の指示を含む", () => {
-    expect(systemPromptConversation).toContain("20〜30文字");
+  it("system prompt に 長さをそろえない / 40文字上限の指示を含む", () => {
+    expect(systemPromptConversation).toContain("長さはそろえず");
     expect(systemPromptConversation).toContain("40文字");
   });
 
   it("user prompt に定量指示とシチュエーション設定を含む", () => {
     const prompt = buildUserPrompt(createInput());
 
-    expect(prompt).toContain("1発話は20〜30文字を目安にし、40文字を超えない");
-    expect(prompt).toContain("話題が一段落したら、余韻を残しつつ自然に会話を締めること");
+    expect(prompt).toContain("1発話は40文字を超えないこと。長さをそろえない");
+    expect(prompt).toContain("話題が一段落したら自然に終える");
     expect(prompt).toContain("シチュエーション: 昼休みの廊下で同時に足を止め、目が合った");
   });
 
@@ -126,5 +126,17 @@ describe("conversation-prompt", () => {
     expect(prompt).toContain("話し方: 子供っぽい（無邪気で幼い印象の話し方）");
     expect(prompt).toContain("ときどき出る語尾: 〜もん / 〜じゃん");
     expect(prompt).not.toContain("毎ターン反映");
+  });
+
+  it("この2人にしかない会話にするよう、名前を挙げて求める", () => {
+    const input = createInput();
+    const [a, b] = input.characters;
+    expect(buildUserPrompt(input)).toContain(`${a.name}と${b.name}のセリフを入れ替えたら成り立たないようにする`);
+  });
+
+  it("初対面では、名乗る前に名前で呼ばせない", () => {
+    const input = createInput();
+    input.wish = { text: "空を見てほしい", firstMeeting: true };
+    expect(buildUserPrompt(input)).toContain("相手が名乗るまでは名前で呼ばない");
   });
 });
