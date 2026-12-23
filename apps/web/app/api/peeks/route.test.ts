@@ -120,5 +120,6 @@ describe('buildPeekPrompt', () => {
     const { system } = buildPeekPrompt({ ...input, asleep: false });
     expect(system).not.toContain('寝');
     expect(system).toContain('口調と一人称を守る');
+    expect(system).toContain('小説のような情景描写');
   });
 });
