@@ -147,6 +147,13 @@ describe("conversation-prompt", () => {
     expect(buildUserPrompt(input)).toContain(`${a.name}と${b.name}のセリフを入れ替えたら成り立たないようにする`);
   });
 
+  it("長さは2人合わせた発話の数で伝え、前置きを短くさせる", () => {
+    const prompt = buildUserPrompt(createInput());
+    expect(prompt).toContain("発話は2人合わせて12〜16個");
+    expect(prompt).not.toContain("16ターン");
+    expect(prompt).toContain("前置きは短くする");
+  });
+
   it("初対面では、名乗る前に名前で呼ばせない", () => {
     const input = createInput();
     input.wish = { text: "空を見てほしい", firstMeeting: true };
