@@ -1,24 +1,19 @@
 // apps/web/app/api/consults/generate/route.ts
 // 相談生成 API: キャラ情報からGPTで相談テーマを生成し、event + notification を作成
 
-import { parseProfileNotes } from '@repo/shared/types/profile-notes';
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   putKV as putAny,
   getKV as getAny,
   getRawKV as getRawAny,
-  listActiveKV as listActiveAny,
 } from "@/lib/db/kv-server";
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
 import { newId } from "@/lib/newId";
+import { getTrust, loadConsultCharacter, loadConsultMaterial } from "@/lib/consults/consult-character";
 import { generateConsultTheme } from "@/lib/gpt/call-gpt-for-consult";
-import { sbServer } from "@/lib/supabase/server";
 import {
-  getTrustBand,
-  pickCategoryAndSeed,
   buildTransitionChoices,
-  TRUST_BAND_TONE,
   CONSULT_EXPIRY_HOURS,
 } from "@repo/shared/logic/consult";
 import { relationTriggerEventPayloadSchema } from "@repo/shared/types/conversation";
@@ -79,109 +74,41 @@ export async function POST(req: Request) {
       }
     }
 
-    // プレイヤー名を取得
-    const [playerProfiles, resident] = await Promise.all([
-      listActiveAny<any>("player_profiles"),
-      getAny<any>("residents", consultResidentId),
-    ]);
-    const playerName: string | undefined = playerProfiles.find((p) => p.player_name)?.player_name;
+    const resident = await getAny<any>("residents", consultResidentId);
 
     // 住人情報を取得
     if (!resident) {
       return NextResponse.json({ error: "resident_not_found" }, { status: 404 });
     }
 
-    const trust: number = resident.trustToPlayer ?? resident.trust_to_player ?? 50;
-    const trustBand = getTrustBand(trust);
-    const traits = resident.traits ?? {};
+    const { band: trustBand, tone: trustBandTone } = getTrust(resident);
+    const character = await loadConsultCharacter(resident);
 
-    // テーマ生成
     let themeResult;
     let category: string;
     let seed: string;
 
     if (isTransition && triggerEvent) {
-      // 関係遷移相談: テンプレート選択肢を使用
+      // 関係遷移相談: 選択肢はテンプレートを使い、相談の文章だけを生成する
       const trigger = triggerPayload!.trigger;
-      const choices = buildTransitionChoices(trigger);
       category = "relation_transition";
       seed = trigger;
-
-      // 口調プリセット解決
-      let speechSummary: string | null = null;
-      if (resident.speech_preset) {
-        const preset = await getAny<any>("presets", resident.speech_preset);
-        speechSummary = preset?.label ?? null;
-      }
-
-      // 関係遷移相談でもGPTでcontent(相談本文)を生成
-      themeResult = await generateConsultTheme({
-        character: {
-          name: resident.name ?? "住人",
-          gender: resident.gender,
-          age: resident.age,
-          mbti: resident.mbti,
-          traits,
-          notes: parseProfileNotes(resident.profile_notes),
-          speechProfileSummary: speechSummary,
-        },
-        trustBandTone: TRUST_BAND_TONE[trustBand],
-        category: trigger === "confession" ? "告白の相談" : "別れの相談",
-        seed: trigger === "confession" ? "好きな人に告白するか迷っている" : "相手と別れるか迷っている",
-        recentSummaries: [],
-        playerName,
+      const theme = await generateConsultTheme({
+        character,
+        trustBandTone,
+        material: { label: trigger === "confession" ? "好きな人に告白するか迷っている" : "恋人と別れるか迷っている" },
+        isTransition: true,
       });
-
-      // GPT生成のchoicesをテンプレート選択肢で上書き
-      themeResult = { ...themeResult, choices };
+      themeResult = { ...theme, choices: buildTransitionChoices(trigger) };
     } else {
-      // 通常相談: カテゴリ＋シード方式
-      const picked = pickCategoryAndSeed(trustBand);
-      category = picked.category;
-      seed = picked.seed;
-
-      // 口調プリセット解決
-      let speechSummary: string | null = null;
-      if (resident.speech_preset) {
-        const preset = await getAny<any>("presets", resident.speech_preset);
-        speechSummary = preset?.label ?? null;
-      }
-
-      // 直近の会話から要約取得
-      const sb = sbServer();
-      const { data: recentConvos, error: recentConvosError } = await sb
-        .from("events")
-        .select("*")
-        .eq("kind", "conversation")
-        .eq("deleted", false)
-        .contains("payload", { participants: [consultResidentId] })
-        .order("updated_at", { ascending: false })
-        .limit(2);
-      if (recentConvosError) {
-        throw recentConvosError;
-      }
-
-      const recentSummaries = (recentConvos ?? []).map((e: any) => {
-        const lines = Array.isArray(e.payload?.lines) ? e.payload.lines : [];
-        const first = lines[0];
-        return first?.text ? `${first.speaker ?? "?"}: ${first.text.slice(0, 40)}` : e.payload?.topic ?? "会話があった";
-      });
-
+      // 日常相談: その子に書かれていることや、最近の会話を種にする
+      const material = await loadConsultMaterial(resident);
+      category = material.category;
+      seed = material.seed;
       themeResult = await generateConsultTheme({
-        character: {
-          name: resident.name ?? "住人",
-          gender: resident.gender,
-          age: resident.age,
-          mbti: resident.mbti,
-          traits,
-          notes: parseProfileNotes(resident.profile_notes),
-          speechProfileSummary: speechSummary,
-        },
-        trustBandTone: TRUST_BAND_TONE[trustBand],
-        category,
-        seed,
-        recentSummaries,
-        playerName,
+        character,
+        trustBandTone,
+        material: { label: material.seed, detail: material.detail },
       });
     }
 

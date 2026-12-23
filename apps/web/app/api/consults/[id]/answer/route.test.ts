@@ -8,7 +8,11 @@ const mocks = vi.hoisted(() => ({
   MockKvUnauthenticatedError: class MockKvUnauthenticatedError extends Error {},
 }));
 
+vi.mock("@/lib/supabase/server", () => ({ sbServer: vi.fn() }));
+
 vi.mock("@/lib/db/kv-server", () => ({
+  getKV: vi.fn(async () => null),
+  listActiveKV: vi.fn(async () => []),
   listKV: mocks.listKV,
   putKV: mocks.putKV,
   KvUnauthenticatedError: mocks.MockKvUnauthenticatedError,

@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { buildReplyPrompt, buildThemePrompt } from "@repo/shared/gpt/prompts/consult-prompt";
+import { pickConsultMaterial } from "@repo/shared/logic/consult";
+
+const base = {
+  interests: ["星"],
+  notes: { topics: { 星: "きれいなものが好き" }, people: [{ id: "a", note: "放っておけない" }, { id: "gone", note: "" }] },
+  nameMap: new Map([["a", "碧"]]),
+  conversations: [{ partnerName: "碧", topics: ["手袋を片方なくした"], summary: "ポケットを借りた" }],
+  recentSeeds: [] as string[],
+};
+const pickAll = (params: typeof base) =>
+  new Map(Array.from({ length: 300 }, () => pickConsultMaterial(params)).map((m) => [m?.seed, m]));
+
+describe("pickConsultMaterial", () => {
+  it("書かれていること・人・最近の会話から選び、いない住人は出さない", () => {
+    const picked = pickAll(base);
+    expect([...picked.keys()].sort()).toEqual(["手袋を片方なくした", "星", "碧のこと"].sort());
+    expect(picked.get("手袋を片方なくした")?.detail).toContain("ポケットを借りた");
+    expect(picked.get("碧のこと")?.detail).toContain("放っておけない");
+  });
+
+  it("最近の相談と同じ種は選ばない。何も残らなければ null", () => {
+    expect([...pickAll({ ...base, recentSeeds: ["星", "碧のこと"] }).keys()]).toEqual(["手袋を片方なくした"]);
+    expect(pickConsultMaterial({ ...base, recentSeeds: ["星", "碧のこと", "手袋を片方なくした"] })).toBeNull();
+  });
+});
+
+describe("相談のプロンプト", () => {
+  const character = { name: "彩花", firstPerson: "私", traits: {}, notes: { about: "本心は笑ってごまかす" } };
+
+  it("背景は本人に説明させず、答えられる質問で終わらせる", () => {
+    const { system, user } = buildThemePrompt({ character, trustBandTone: "好意的", material: { label: "虹", detail: "見逃した" } });
+    expect(user).toContain("書き手だけが知っている背景。本人は口にしない");
+    expect(user).toContain("一人称: 「私」");
+    expect(user).toContain("話の種: 虹\n見逃した");
+    expect(system).toContain("管理人が答えられる質問を1つだけ");
+    expect(system).toContain("名前では呼ばない");
+  });
+
+  it("告白・別れの相談では、何を迷っているかを伝えさせる", () => {
+    const { system } = buildThemePrompt({ character, trustBandTone: "好意的", material: { label: "告白" }, isTransition: true });
+    expect(system).toContain("何を迷っているのかは、管理人に伝わるように言います");
+  });
+
+  it("返事では、続きを約束させない", () => {
+    const { system } = buildReplyPrompt({ character, trustBandTone: "好意的", consultContent: "x", selectedChoiceLabel: "y" });
+    expect(system).toContain("続きを約束しない");
+  });
+});

@@ -1,5 +1,7 @@
 // packages/shared/logic/consult.ts
-// 相談システムの共有ロジック — 抽選ウェイト、trustDelta、カテゴリ/シード
+// 相談システムの共有ロジック — 抽選ウェイト、trustDelta、話の種
+
+import type { ProfileNotes } from '@repo/shared/types/profile-notes';
 
 // ---------------------------------------------------------------------------
 // 信頼度バンド
@@ -136,6 +138,53 @@ export function pickCategoryAndSeed(trustBand: TrustBand): {
   const seed = seeds[Math.floor(Math.random() * seeds.length)];
 
   return { category, seed };
+}
+
+// ---------------------------------------------------------------------------
+// 話の種（その子が何について聞きに来るか）
+// ---------------------------------------------------------------------------
+
+export type ConsultMaterial = {
+  category: string;
+  /** 種の見出し。続けて同じ話をしないための目印にもする */
+  seed: string;
+  /** AIに渡す補足 */
+  detail?: string;
+};
+
+/** 種類ごとの選ばれやすさ。最近あったことを優先し、設定の話ばかりにしない */
+const MATERIAL_WEIGHTS = { recent: 2, topic: 1, person: 1 };
+
+/** その子に書かれていることと、最近の会話から、話の種を1つ選ぶ。なければ null */
+export function pickConsultMaterial(params: {
+  interests: string[];
+  notes: ProfileNotes;
+  nameMap: Map<string, string>;
+  conversations: { partnerName: string; topics: string[]; summary: string }[];
+  recentSeeds: string[];
+}): ConsultMaterial | null {
+  const { interests, notes, nameMap, conversations, recentSeeds } = params;
+  const groups: Record<keyof typeof MATERIAL_WEIGHTS, ConsultMaterial[]> = {
+    recent: conversations.flatMap((c) => c.topics.map((topic) => ({
+      category: 'recent',
+      seed: topic,
+      detail: `最近、${c.partnerName}と過ごしたときのこと: ${c.summary}`,
+    }))),
+    topic: interests.map((word) => ({ category: 'topic', seed: word, detail: notes.topics?.[word] })),
+    person: (notes.people ?? []).filter((p) => nameMap.has(p.id)).map((p) => ({
+      category: 'person',
+      seed: `${nameMap.get(p.id)}のこと`,
+      detail: p.note ? `この人から見た${nameMap.get(p.id)}: ${p.note}` : undefined,
+    })),
+  };
+
+  const used = new Set(recentSeeds);
+  const kinds = (Object.keys(groups) as (keyof typeof groups)[])
+    .map((kind) => ({ kind, items: groups[kind].filter((m) => !used.has(m.seed)) }))
+    .filter(({ items }) => items.length > 0);
+  if (kinds.length === 0) return null;
+  const { items } = weightedPick(kinds, kinds.map(({ kind }) => MATERIAL_WEIGHTS[kind]));
+  return items[Math.floor(Math.random() * items.length)];
 }
 
 // ---------------------------------------------------------------------------

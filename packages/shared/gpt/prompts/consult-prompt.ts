@@ -1,85 +1,110 @@
 // packages/shared/gpt/prompts/consult-prompt.ts
 // 相談システムのプロンプトビルダー
 
-import type { Traits } from "@repo/shared/types/conversation-generation";
+import type { SpeechProfile, Traits } from "@repo/shared/types/conversation-generation";
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
+import { formatSpeechProfileLines } from "@repo/shared/gpt/prompts/speech-profile-lines";
 import { formatTraitDescriptions, formatMbtiDescription } from "./trait-descriptions";
 
 // ---------------------------------------------------------------------------
-// 共通型
+// 共通
 // ---------------------------------------------------------------------------
 
-type CharacterInfo = {
+export type ConsultCharacter = {
   name: string;
   gender?: string | null;
   age?: number | null;
   mbti?: string | null;
+  occupation?: string | null;
+  firstPerson?: string | null;
   traits: Partial<Traits>;
-  speechProfileSummary?: string | null;
+  speechProfile?: SpeechProfile | null;
   notes?: ProfileNotes;
 };
 
+function formatCharacter(c: ConsultCharacter): string {
+  const attrs = [c.gender, c.age ? `${c.age}歳` : null, c.occupation].filter(Boolean).join("・");
+  return [
+    `話す人: ${c.name}${attrs ? `（${attrs}）` : ""}`,
+    c.firstPerson ? `一人称: 「${c.firstPerson}」（使うなら必ずこれ）` : null,
+    ...(c.speechProfile ? formatSpeechProfileLines(c.speechProfile, Boolean(c.notes?.lines?.usual)) : []),
+    ...formatCharacterLines(c.notes),
+    `性格: ${formatTraitDescriptions(c.traits, c.notes?.traits)}`,
+    c.mbti ? `MBTI: ${formatMbtiDescription(c.mbti)}` : null,
+    c.notes?.about ? `この人について（書き手だけが知っている背景。本人は口にしない）: ${c.notes.about}` : null,
+  ].filter(Boolean).join("\n");
+}
+
+/** 相談と返事に共通の、その子らしく話すための約束 */
+const VOICE_RULES = [
+  "- 性格や背景を、本人に説明させない。「ほんとは」「ごまかしてるけど」「不安なんだ」「悩んでる」のように、自分の内面を言葉で説明するセリフは書かない。何を気にしているかは、言い方や、何を言わないかから伝わるようにする",
+  "- 相手は「管理人」。名前では呼ばない。呼びかけは無くてよく、呼ぶなら「管理人さん」",
+  "- かっこ書きの動作や、場面の説明は書かない",
+  "- 口調の見本の文を、そのまま使わない",
+].join("\n");
+
 // ---------------------------------------------------------------------------
-// テーマ生成プロンプト
+// 相談の生成
 // ---------------------------------------------------------------------------
 
 export type ThemePromptInput = {
-  character: CharacterInfo;
+  character: ConsultCharacter;
   trustBandTone: string;
-  category: string;
-  seed: string;
-  recentSummaries: string[];
-  playerName?: string;
+  /** 何について聞きに来るか */
+  material: { label: string; detail?: string | null };
+  /** 告白・別れの相談。選択肢が決まっているため、何を迷っているかまで伝える */
+  isTransition?: boolean;
 };
 
 export function buildThemePrompt(input: ThemePromptInput): {
   system: string;
   user: string;
 } {
-  const { character: c, trustBandTone, category, seed, recentSummaries, playerName } = input;
-  const playerLabel = playerName ? `${playerName}（管理人）` : 'プレイヤー（管理人）';
+  const { character, trustBandTone, material, isTransition } = input;
 
-  const system = `あなたは生活シミュレーションゲームの相談テキストを生成するAIです。
-住人が${playerLabel}に相談を持ちかけるシーンを生成してください。
+  const scene = isTransition
+    ? "住人が、決めかねていることを管理人に話しに来た場面です。何を迷っているのかは、管理人に伝わるように言います。"
+    : `住人が、ちょっと聞きたいことがあって管理人のところに来た場面です。悩みを整理して打ち明ける場面ではありません。
+
+例（この例の内容や言い回しは使わない）
+- よくない: 「借りた本を汚して落ち込んでるんだ。正直に言うべきか不安で。一緒に考えてくれない？」（気持ちを全部説明している。誰が言っても同じ）
+- よい: 「借りた本にコーヒーこぼしちゃったんだけどさ。……同じの買って返したら、気づくかな。」（気にしていることは言わないのに伝わる。管理人が答えられる）`;
+
+  const system = `あなたは、住人たちの暮らしを描く作家です。${scene}
 
 ## 出力形式（JSON）
 {
-  "title": "相談タイトル（15-25文字）",
-  "content": "相談本文（50-100文字、キャラの口調・態度で）",
+  "title": "一覧に出る短い件名",
+  "content": "住人のセリフ",
   "choices": [
-    { "id": "c1", "label": "選択肢1" },
-    { "id": "c2", "label": "選択肢2" },
-    { "id": "c3", "label": "選択肢3" }
+    { "id": "c1", "label": "管理人の返事1" },
+    { "id": "c2", "label": "管理人の返事2" },
+    { "id": "c3", "label": "管理人の返事3" }
   ]
 }
 
-## ルール
-- content はキャラクターの口調と信頼度帯の態度で書くこと
-- choices は 3つ。${playerLabel}の返答として自然なバリエーション（肯定的・中立・否定的 の3段階）
-- 相談は「ちょっと深いけど重すぎない」程度の深さ
-- JSON以外の出力は一切不要`;
+## content
+- 1〜3文、30〜90文字
+- 最後は、管理人が答えられる質問を1つだけ。自分で結論や提案を出して終わらない
+- 「話の種」から、この人なら何が気になるかを1つに絞る。種に書かれた事実を並べない。書かれていない大きな出来事や悩みを作らない
+- 「相談いい？」「ちょっと聞いてよ」のような前置きに文字を使わず、用件から入る
+${VOICE_RULES}
 
-  const traitDesc = formatTraitDescriptions(c.traits, c.notes?.traits);
-  const mbtiDesc = c.mbti ? formatMbtiDescription(c.mbti) : null;
-  const recentPart =
-    recentSummaries.length > 0
-      ? `\n最近の出来事（参考程度）:\n${recentSummaries.map((s) => `- ${s}`).join("\n")}`
-      : "";
-  const speechPart = [
-    c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : null,
-    ...formatCharacterLines(c.notes),
-    c.notes?.about ? `この人について（背景。そのまま書かず、言葉選びに出す）: ${c.notes.about}` : null,
-  ].filter(Boolean).join("\n");
+## title
+- 5〜15文字。何の話かだけを書く（例: 「返しそびれた本」）。気持ちや結論は書かない
 
-  const user = `キャラクター: ${c.name}${c.gender ? `（${c.gender}）` : ""}${c.age ? `、${c.age}歳` : ""}
-性格: ${traitDesc}${mbtiDesc ? `\nMBTI: ${mbtiDesc}` : ""}
-${speechPart}
-${playerLabel}への態度: ${trustBandTone}
-テーマカテゴリ: ${category}
-テーマシード: ${seed}${recentPart}
+## choices
+- 管理人が実際に口にする返事を3つ。それぞれ8〜25文字
+- 3つとも、質問への答えとして成り立つようにし、向き合い方を変える（具体的に答える・聞き返す・別の見方をする・軽く受け流す、など）
+- 良い返事から悪い返事へと並べない。説教や、立派な励ましにしない
 
-この設定で相談テキストと選択肢をJSON形式で生成してください。`;
+JSON以外の出力は一切不要`;
+
+  const user = `${formatCharacter(character)}
+管理人への態度: ${trustBandTone}
+
+話の種: ${material.label}${material.detail ? `\n${material.detail}` : ""}`;
 
   return { system, user };
 }
@@ -89,55 +114,45 @@ ${playerLabel}への態度: ${trustBandTone}
 // ---------------------------------------------------------------------------
 
 export type ReplyPromptInput = {
-  character: CharacterInfo;
+  character: ConsultCharacter;
   trustBandTone: string;
   consultContent: string;
   selectedChoiceLabel: string;
-  playerName?: string;
 };
 
 export function buildReplyPrompt(input: ReplyPromptInput): {
   system: string;
   user: string;
 } {
-  const { character: c, trustBandTone, consultContent, selectedChoiceLabel, playerName } = input;
-  const playerLabel = playerName ? `${playerName}（管理人）` : 'プレイヤー（管理人）';
+  const { character, trustBandTone, consultContent, selectedChoiceLabel } = input;
 
-  const system = `あなたは生活シミュレーションゲームのキャラクター返答を生成するAIです。
-住人が${playerLabel}の回答を聞いた後のリアクションを生成してください。
+  const system = `あなたは、住人たちの暮らしを描く作家です。管理人の返事を聞いた住人が、最後に返すひとことを書いてください。
 
 ## 出力形式（JSON）
 {
-  "reply": "返答テキスト（30-80文字、キャラの口調で）",
+  "reply": "住人のセリフ",
   "favorability": "positive" | "neutral" | "negative"
 }
 
-## ルール
-- reply: ${playerLabel}の選択に対するキャラクターの自然な反応。口調を守ること。
-- favorability: ${playerLabel}の回答がキャラクターにとってどう受け止められたか
-  - positive: 嬉しい・心強い・前向き
+## reply
+- 1〜3文、10〜60文字。ここで話が終わる。「これから話すね」「順番に話してみる」のように、続きを約束しない
+- 管理人の返事に、この人らしく反応する。返事の内容を繰り返してまとめない。丁寧なお礼で締めなくてよい
+- 聞き返されたときは、少しだけ答えるか、この人らしくはぐらかす。急に全部を打ち明けない
+${VOICE_RULES}
+
+## favorability
+- その返事が、この人にとってどうだったか。口では素直に認めなくても、本心で判断する
+  - positive: 来てよかったと思えた
   - neutral: まあそうだよね、程度
-  - negative: がっかり・不満・納得いかない
-- JSON以外の出力は一切不要`;
+  - negative: がっかりした・分かってもらえなかった
 
-  const traitDesc = formatTraitDescriptions(c.traits, c.notes?.traits);
-  const speechPart = [
-    c.speechProfileSummary ? `口調: ${c.speechProfileSummary}` : null,
-    ...formatCharacterLines(c.notes),
-    c.notes?.about ? `この人について（背景。そのまま書かず、言葉選びに出す）: ${c.notes.about}` : null,
-  ].filter(Boolean).join("\n");
+JSON以外の出力は一切不要`;
 
-  const user = `キャラクター: ${c.name}
-性格: ${traitDesc}
-${speechPart}
-${playerLabel}への態度: ${trustBandTone}
+  const user = `${formatCharacter(character)}
+管理人への態度: ${trustBandTone}
 
-相談内容:
-${consultContent}
-
-${playerLabel}の回答: ${selectedChoiceLabel}
-
-この回答に対するキャラクターの返答と好ましさをJSON形式で生成してください。`;
+この人が言ったこと: 「${consultContent}」
+管理人の返事: 「${selectedChoiceLabel}」`;
 
   return { system, user };
 }
