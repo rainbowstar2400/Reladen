@@ -551,14 +551,7 @@ export function HomeContent() {
     let alive = true;
     setPeekLoading(true);
 
-    const timeOfDay = (() => {
-      const hour = now ? now.getHours() : new Date().getHours();
-      if (hour < 6) return '深夜';
-      if (hour < 10) return '朝';
-      if (hour < 14) return '昼';
-      if (hour < 18) return '夕方';
-      return '夜';
-    })();
+    const asleep = calcSituation(now ?? new Date(), (peekResident?.sleepProfile ?? {}) as SleepProfile) === 'sleeping';
 
     fetch('/api/peeks', {
       method: 'POST',
@@ -566,7 +559,7 @@ export function HomeContent() {
       credentials: 'include',
       body: JSON.stringify({
         residentId: activePeekResidentId,
-        timeOfDay,
+        asleep,
         weather: weatherState?.current?.kind,
       }),
     })

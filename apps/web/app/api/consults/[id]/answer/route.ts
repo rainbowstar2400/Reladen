@@ -5,7 +5,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { putKV as putAny, listKV as listAny } from "@/lib/db/kv-server";
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
-import { getTrust, loadConsultCharacter } from "@/lib/consults/consult-character";
+import { loadSpeakingCharacter } from "@/lib/characters/load-character";
+import { getTrust } from "@/lib/consults/consult-character";
 import { PLAYER_CALL_CATEGORY, resolvePlayerCall } from "@repo/shared/logic/player-call";
 import { generateConsultReply } from "@/lib/gpt/call-gpt-for-consult";
 import {
@@ -109,7 +110,7 @@ export async function POST(
 
     // GPT 返答生成
     const replyResult = await generateConsultReply({
-      character: await loadConsultCharacter(resident),
+      character: await loadSpeakingCharacter(resident),
       trustBandTone,
       consultContent: consultPayload.content ?? "",
       selectedChoiceLabel: selectedChoice.label,
@@ -206,7 +207,7 @@ async function answerPlayerCall(params: {
   // 自分で書いた答えは、あとから見ても分かるように選択肢の文にも残す
   const label = selectedChoice.id === "custom" ? `「${call}」って呼んでほしい` : selectedChoice.label;
   const { reply } = await generateConsultReply({
-    character: await loadConsultCharacter(resident),
+    character: await loadSpeakingCharacter(resident),
     trustBandTone,
     consultContent: consultPayload.content ?? "",
     selectedChoiceLabel: label,

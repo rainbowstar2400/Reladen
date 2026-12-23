@@ -18,12 +18,18 @@ const FALLBACK_PEEKS: PeekOutput[] = [
   { situation: "ベランダに出て、空を見上げている。", monologue: "…明日の天気、どうだろう。" },
 ];
 
+const FALLBACK_SLEEPING_PEEKS: PeekOutput[] = [
+  { situation: "明かりの消えた部屋で、毛布にくるまって寝ている。", monologue: "……すぅ。" },
+  { situation: "布団から片腕だけ出して、壁のほうを向いて寝ている。", monologue: "……んん。" },
+];
+
 function pickRandom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
 export async function callGptForPeek(input: PeekPromptInput): Promise<PeekOutput> {
   const { system, user } = buildPeekPrompt(input);
+  const fallbacks = input.asleep ? FALLBACK_SLEEPING_PEEKS : FALLBACK_PEEKS;
 
   try {
     const res = await client.responses.create({
@@ -45,14 +51,14 @@ export async function callGptForPeek(input: PeekPromptInput): Promise<PeekOutput
       ? res.output_text.trim()
       : null;
 
-    if (!raw) return pickRandom(FALLBACK_PEEKS);
+    if (!raw) return pickRandom(fallbacks);
 
     const parsed = peekOutputSchema.safeParse(JSON.parse(raw));
-    if (!parsed.success) return pickRandom(FALLBACK_PEEKS);
+    if (!parsed.success) return pickRandom(fallbacks);
 
     return parsed.data;
   } catch (error) {
     console.warn("[callGptForPeek] GPT call failed, using fallback.", error);
-    return pickRandom(FALLBACK_PEEKS);
+    return pickRandom(fallbacks);
   }
 }

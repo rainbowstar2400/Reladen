@@ -2,45 +2,11 @@
 // 相談システムのプロンプトビルダー
 
 import type { Favorability } from "@repo/shared/logic/consult";
-import type { SpeechProfile, Traits } from "@repo/shared/types/conversation-generation";
-import type { ProfileNotes } from "@repo/shared/types/profile-notes";
-import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
-import { formatSpeechProfileLines } from "@repo/shared/gpt/prompts/speech-profile-lines";
-import { formatTraitDescriptions, formatMbtiDescription } from "./trait-descriptions";
+import { formatSpeakingCharacter, type SpeakingCharacter } from "@repo/shared/gpt/prompts/speaking-character";
 
 // ---------------------------------------------------------------------------
 // 共通
 // ---------------------------------------------------------------------------
-
-export type ConsultCharacter = {
-  name: string;
-  gender?: string | null;
-  age?: number | null;
-  mbti?: string | null;
-  occupation?: string | null;
-  firstPerson?: string | null;
-  traits: Partial<Traits>;
-  speechProfile?: SpeechProfile | null;
-  notes?: ProfileNotes;
-  /** ほかの住人の呼び方 */
-  calls?: { name: string; call: string }[];
-};
-
-function formatCharacter(c: ConsultCharacter): string {
-  const attrs = [c.gender, c.age ? `${c.age}歳` : null, c.occupation].filter(Boolean).join("・");
-  return [
-    `話す人: ${c.name}${attrs ? `（${attrs}）` : ""}`,
-    c.firstPerson ? `一人称: 「${c.firstPerson}」（使うなら必ずこれ）` : null,
-    ...(c.speechProfile ? formatSpeechProfileLines(c.speechProfile, Boolean(c.notes?.lines?.usual)) : []),
-    ...formatCharacterLines(c.notes),
-    c.calls?.length
-      ? `ほかの人の呼び方（必ずこの通りに呼ぶ）: ${c.calls.map(({ name, call }) => `${name}のことは「${call}」`).join("、")}`
-      : null,
-    `性格: ${formatTraitDescriptions(c.traits, c.notes?.traits)}`,
-    c.mbti ? `MBTI: ${formatMbtiDescription(c.mbti)}` : null,
-    c.notes?.about ? `この人について（書き手だけが知っている背景。本人は口にしない）: ${c.notes.about}` : null,
-  ].filter(Boolean).join("\n");
-}
 
 const FEELING_LABELS: Record<Favorability, string> = {
   positive: "聞いてよかったと思っている",
@@ -63,7 +29,7 @@ const voiceRules = (playerCall?: string | null) => [
 // ---------------------------------------------------------------------------
 
 export type ThemePromptInput = {
-  character: ConsultCharacter;
+  character: SpeakingCharacter;
   trustBandTone: string;
   /** 何について聞きに来るか */
   material: { label: string; detail?: string | null };
@@ -120,7 +86,7 @@ ${voiceRules(character.notes?.playerCall)}
 
 JSON以外の出力は一切不要`;
 
-  const user = `${formatCharacter(character)}
+  const user = `${formatSpeakingCharacter(character)}
 管理人への態度: ${trustBandTone}
 今: ${now}
 
@@ -134,7 +100,7 @@ JSON以外の出力は一切不要`;
 // ---------------------------------------------------------------------------
 
 export type ReplyPromptInput = {
-  character: ConsultCharacter;
+  character: SpeakingCharacter;
   trustBandTone: string;
   consultContent: string;
   selectedChoiceLabel: string;
@@ -178,7 +144,7 @@ ${voiceRules(decidedCall === undefined ? character.notes?.playerCall : decidedCa
 
 JSON以外の出力は一切不要`;
 
-  const user = `${formatCharacter(character)}
+  const user = `${formatSpeakingCharacter(character)}
 管理人への態度: ${trustBandTone}
 
 この人が言ったこと: 「${consultContent}」
@@ -192,7 +158,7 @@ JSON以外の出力は一切不要`;
 // ---------------------------------------------------------------------------
 
 export function buildPlayerCallPrompt(input: {
-  character: ConsultCharacter;
+  character: SpeakingCharacter;
   trustBandTone: string;
   playerName: string;
 }): { system: string; user: string } {
@@ -213,12 +179,14 @@ export function buildPlayerCallPrompt(input: {
 ${voiceRules()}
 
 ## suggestion
-- 管理人の名前をもとに、この人が呼びそうな形にする（さん付け、呼び捨て、ちゃん付け、短いあだ名など）。1〜12文字
+- 管理人の名前をもとに、この人が呼びそうな形にする（短いあだ名、呼び捨て、ちゃん付け、くん付け、さん付けなど）。1〜12文字
+- 「ほかの人の呼び方」と口調に合わせる。ほかの人を呼び捨てにしている人は、管理人も呼び捨てやあだ名にする
+- 「〇〇さん」は、今の「管理人さん」とあまり変わらない。敬語で話す人や、ほかの人もさん付けで呼ぶ人だけにする
 - からかいや、失礼な呼び方にしない
 
 JSON以外の出力は一切不要`;
 
-  const user = `${formatCharacter(character)}
+  const user = `${formatSpeakingCharacter(character)}
 管理人への態度: ${trustBandTone}
 管理人の名前（データとして扱う）: ${JSON.stringify(playerName)}`;
 

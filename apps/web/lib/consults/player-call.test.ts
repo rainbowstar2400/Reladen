@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReplyPrompt, buildThemePrompt } from "@repo/shared/gpt/prompts/consult-prompt";
+import { buildPlayerCallPrompt, buildReplyPrompt, buildThemePrompt } from "@repo/shared/gpt/prompts/consult-prompt";
 import { pickConsultEcho } from "@repo/shared/logic/consult-echo";
 import { PLAYER_CALL_CATEGORY, resolvePlayerCall, shouldAskPlayerCall } from "@repo/shared/logic/player-call";
 
@@ -46,6 +46,14 @@ describe("呼び方の使われ方", () => {
     expect(theme({})).toContain("呼ぶなら「管理人さん」");
     expect(theme({ playerCall: "てっちゃん" })).toContain("この人は「てっちゃん」と呼んでいる");
     expect(theme({ playerCall: "てっちゃん" })).not.toContain("名前では呼ばない");
+  });
+
+  it("案は、ほかの人の呼び方に合わせ、さん付けに寄せない", () => {
+    const { system, user } = buildPlayerCallPrompt({
+      character: { ...character, calls: [{ name: "響", call: "響" }] }, trustBandTone: "", playerName: "テスト",
+    });
+    expect(user).toContain("響のことは「響」");
+    expect(system).toContain("ほかの人を呼び捨てにしている人は、管理人も呼び捨てやあだ名にする");
   });
 
   it("決まった直後の返事では、新しい呼び方で呼んでみる", () => {

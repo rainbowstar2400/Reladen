@@ -10,7 +10,8 @@ import {
 } from "@/lib/db/kv-server";
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
 import { newId } from "@/lib/newId";
-import { getTrust, loadConsultCharacter, loadConsultMaterial, loadPlayerNameToAskCall } from "@/lib/consults/consult-character";
+import { loadSpeakingCharacter } from "@/lib/characters/load-character";
+import { getTrust, loadConsultMaterial, loadPlayerNameToAskCall } from "@/lib/consults/consult-character";
 import { describeNow } from "@repo/shared/logic/jst-time";
 import { buildPlayerCallChoices, PLAYER_CALL_CATEGORY } from "@repo/shared/logic/player-call";
 import { generateConsultTheme, generatePlayerCall } from "@/lib/gpt/call-gpt-for-consult";
@@ -84,7 +85,7 @@ export async function POST(req: Request) {
     }
 
     const { band: trustBand, tone: trustBandTone } = getTrust(resident);
-    const character = await loadConsultCharacter(resident);
+    const character = await loadSpeakingCharacter(resident);
 
     let themeResult;
     let suggestedCall: string | undefined;
