@@ -145,7 +145,7 @@ export function WishContent() {
       case 'nothing':
         return '今回は、特になにもなかったみたい';
       default:
-        return 'どうなるかな';
+        return '結果はまだわからない';
     }
   };
 
