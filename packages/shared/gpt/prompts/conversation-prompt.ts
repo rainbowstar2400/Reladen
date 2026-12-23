@@ -264,7 +264,8 @@ function formatSpeechRuleBlock(char: CharacterProfile): string {
       lines.push(`  避ける表現: ${sp.avoidedPhrases.join(", ")}`);
     }
     // 設定画面で「今日はいい感じ」をどう言うかを尋ねた答え。何を言うかではなく、言い方の見本
-    if (answer) {
+    // その子自身の答えがあれば、口調の例文の代わりにそちらを渡す（下の formatCharacterLines）
+    if (answer && !char.notes?.lines?.usual) {
       lines.push(`  「${SPEECH_SAMPLE_PHRASE}」を、この人が言うと: 「${answer}」（言い方の見本。この文は使わない）`);
     }
     const examples = sp.examples.filter((ex) => !answer || comparable(ex) !== comparable(answer));

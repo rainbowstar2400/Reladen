@@ -242,16 +242,18 @@ export function ResidentForm({
     if (existing) {
       let needsUpdate = false;
       const updatePayload: Partial<Preset> = { id: existing.id };
+      // 一覧にある口調はほかの住人と共有なので、住人の画面からは説明や例文を書き換えない
+      const canEditText = category === 'speech' && !existing.isManaged;
 
       if (isManaged && !existing.isManaged) {
         updatePayload.isManaged = true;
         needsUpdate = true;
       }
-      if (category === 'speech' && speechDescription !== existing.description) {
+      if (canEditText && speechDescription !== existing.description) {
         updatePayload.description = speechDescription;
         needsUpdate = true;
       }
-      if (category === 'speech' && speechExample !== existing.example) {
+      if (canEditText && speechExample !== existing.example) {
         updatePayload.example = speechExample;
         needsUpdate = true;
       }
@@ -738,6 +740,10 @@ export function ResidentForm({
   // 「手動入力」モードかどうかを判定
   // (値が空文字'' = 手動入力が選択された直後 OR 値が存在し、かつプリセットリストに無い = 手動入力中/非管理データ)
   const isSpeechManual = (watchSpeechPreset === '') || (watchSpeechPreset != null && !speechPresetLabels.includes(watchSpeechPreset));
+  // 新しい口調を作っているあいだは、同じ質問がそちらの例文欄にあるので、重ねて尋ねない
+  const lineSituations = Object.entries(LINE_SITUATIONS).filter(
+    ([key]) => key !== 'usual' || !isSpeechManual || form.getValues('lines.usual'),
+  );
   const isOccupationManual = (watchOccupation === '') || (watchOccupation != null && !occupationPresetLabels.includes(watchOccupation));
   const isFirstPersonManual = (watchFirstPerson === '') || (watchFirstPerson != null && !firstPersonPresetLabels.includes(watchFirstPerson));
 
@@ -1183,9 +1189,6 @@ export function ResidentForm({
                     <p className="min-h-[60px] w-full rounded-md border border-white/45 bg-white/10 px-3 py-2 text-sm text-white/70">
                       {form.watch('speechPresetDescription') || '（プリセットを選択すると説明が表示されます）'}
                     </p>
-                    <p className="min-h-[60px] w-full rounded-md border border-white/45 bg-white/10 px-3 py-2 text-sm text-white/70">
-                      {form.watch('speechPresetExample') || '（例文が設定されていません）'}
-                    </p>
                   </div>
                 </FormControl>
               </FormItem>
@@ -1196,7 +1199,7 @@ export function ResidentForm({
           <div className="space-y-2">
             <Label>この子なら、なんて言う？（任意）</Label>
             <div className="space-y-3">
-              {Object.entries(LINE_SITUATIONS).map(([key, situation]) => (
+              {lineSituations.map(([key, situation]) => (
                 <div key={key} className="space-y-1">
                   <Label htmlFor={`line-${key}`} className="text-sm font-normal text-muted-foreground">
                     {situation}
@@ -1204,6 +1207,7 @@ export function ResidentForm({
                   <Input
                     id={`line-${key}`}
                     maxLength={NOTE_MAX_LENGTH}
+                    placeholder={key === 'usual' ? form.watch('speechPresetExample') ?? '' : undefined}
                     {...form.register(`lines.${key}`)}
                   />
                 </div>

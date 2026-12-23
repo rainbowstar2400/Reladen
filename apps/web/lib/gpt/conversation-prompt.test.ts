@@ -190,4 +190,17 @@ describe("conversation-prompt", () => {
     expect(prompt).toContain("口調の説明と食い違うときは、こちらに合わせる");
     expect(prompt).not.toContain("賛成できないとき");
   });
+
+  it("「今日はいい感じ」は、その子の答えがあれば口調の例文の代わりに使う", () => {
+    const input = createInput();
+    input.characters[0].speechProfile = {
+      label: "タメ口", description: "砕けた口調", endings: ["〜だよ"], frequentPhrases: [], avoidedPhrases: [],
+      examples: [], sampleAnswer: "今日いい感じじゃん。",
+    };
+    expect(buildUserPrompt(input)).toContain("今日いい感じじゃん。");
+    input.characters[0].notes = { lines: { usual: "今日、いい感じ。" } };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("- 「今日はいい感じ」と言うなら: 「今日、いい感じ。」");
+    expect(prompt).not.toContain("今日いい感じじゃん。");
+  });
 });

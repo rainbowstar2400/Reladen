@@ -10,6 +10,8 @@ export const MAX_PEOPLE = 10;
 
 /** その子の話し方をつかむために、セリフを尋ねる場面 */
 export const LINE_SITUATIONS = {
+  // 口調プリセットの例文と同じ質問。書かれていなければ、口調の例文を使う
+  usual: "「今日はいい感じ」と言うなら",
   silly: "友達が変なことをしていたら",
   startled: "急に驚かされたら",
   disagree: "相手の決めたことに、賛成できないとき",
@@ -31,6 +33,7 @@ export const profileNotesSchema = z.object({
   }).partial().optional(),
   /** この子なら、なんて言うか（場面ごとのセリフ） */
   lines: z.object({
+    usual: note(NOTE_MAX_LENGTH),
     silly: note(NOTE_MAX_LENGTH),
     startled: note(NOTE_MAX_LENGTH),
     disagree: note(NOTE_MAX_LENGTH),
