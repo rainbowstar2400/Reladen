@@ -13,7 +13,7 @@ const SNAKE_CASE_CANONICAL_KEYS = new Set([
   'from_id', 'to_id', 'recent_deltas', 'last_contacted_at',
   'base_label', 'special_label', 'base_before_special',
   // residents
-  'nickname_tendency',
+  'nickname_tendency', 'profile_notes',
   // player_profiles
   'player_name', 'privacy_accepted_at', 'onboarding_completed',
 ]);

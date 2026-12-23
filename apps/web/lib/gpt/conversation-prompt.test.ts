@@ -73,8 +73,8 @@ describe("conversation-prompt", () => {
     input.characters[0].occupation = "パン職人";
     const prompt = buildUserPrompt(input);
     expect(prompt).toContain("職業: パン職人");
-    expect(prompt).toContain("興味: 料理");
-    expect(prompt).toContain("興味: 映画");
+    expect(prompt).toContain("話に出てきそうなもの: 料理");
+    expect(prompt).toContain("話に出てきそうなもの: 映画");
   });
 
   it("前回の続きでなければ、前回の話題を繰り返さないよう指示する", () => {
@@ -144,5 +144,27 @@ describe("conversation-prompt", () => {
     const prompt = buildUserPrompt(createInput());
     expect(prompt).toContain("合わなければ入れない");
     expect(prompt).toContain("行動は、セリフを読めば分かるように書く");
+  });
+
+  it("作者が書いた補足を、数字や単語の代わりではなく、添える形で伝える", () => {
+    const input = createInput();
+    const [a, b] = input.characters;
+    a.traits = { expressiveness: 1 };
+    a.interests = ["イヤホン", "旅"];
+    a.notes = {
+      about: "平気なふりをする",
+      traits: { expressiveness: "感情は強いのに言葉が足りず、荒っぽく出る" },
+      topics: { イヤホン: "周りの音を消すため" },
+      people: [{ id: b.id, note: "ほっとけない親友" }],
+    };
+    input.relation.about = "2人だけの記念日がある";
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("表現力: 感情は強いのに言葉が足りず、荒っぽく出る");
+    expect(prompt).not.toContain("淡々と事実を述べる");
+    expect(prompt).toContain("話に出てきそうなもの: イヤホン（周りの音を消すため）、旅");
+    expect(prompt).toContain("この人について: 平気なふりをする");
+    expect(prompt).toContain(`${a.name}から見た${b.name}: ほっとけない親友`);
+    expect(prompt).toContain("この2人について: 2人だけの記念日がある");
+    expect(prompt).toContain("説明するようにセリフへ書かず");
   });
 });

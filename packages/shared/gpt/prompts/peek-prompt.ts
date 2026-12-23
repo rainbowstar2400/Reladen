@@ -2,6 +2,7 @@
 // 覗く機能のプロンプトビルダー
 
 import type { Traits } from "@repo/shared/types/conversation-generation";
+import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import { formatTraitDescriptions, formatMbtiDescription } from "./trait-descriptions";
 
 export type PeekPromptInput = {
@@ -13,6 +14,7 @@ export type PeekPromptInput = {
     mbti?: string | null;
     traits: Partial<Traits>;
     interests: string[];
+    notes?: ProfileNotes;
   };
   environment: {
     timeOfDay: string;
@@ -43,9 +45,11 @@ export function buildPeekPrompt(input: PeekPromptInput): {
 - 直近の出来事は参考程度に。日常の一コマを描写すること。
 - JSON以外の出力は一切不要。`;
 
-  const traitDesc = formatTraitDescriptions(c.traits);
+  const traitDesc = formatTraitDescriptions(c.traits, c.notes?.traits);
   const mbtiDesc = c.mbti ? formatMbtiDescription(c.mbti) : null;
-  const interestsPart = c.interests.length > 0 ? `興味・関心: ${c.interests.join("、")}` : "";
+  const interestsPart = c.interests.length > 0 ? `話に出てきそうなもの（好きなものとは限らない）: ${c.interests
+      .map((word) => (c.notes?.topics?.[word] ? `${word}（${c.notes.topics[word]}）` : word))
+      .join("、")}` : "";
   const occupationPart = c.occupation ? `職業: ${c.occupation}` : "";
   const recentPart = recentEventSummaries.length > 0
     ? `\n直近の出来事（参考程度）:\n${recentEventSummaries.map(s => `- ${s}`).join("\n")}`
@@ -53,7 +57,7 @@ export function buildPeekPrompt(input: PeekPromptInput): {
 
   const user = `キャラクター: ${c.name}${c.gender ? `（${c.gender}）` : ""}${c.age ? `、${c.age}歳` : ""}
 ${occupationPart}
-${interestsPart}
+${interestsPart}${c.notes?.about ? `\nこの人について（背景。そのまま書かず、様子や言葉選びに出す）: ${c.notes.about}` : ""}
 性格: ${traitDesc}${mbtiDesc ? `\nMBTI: ${mbtiDesc}` : ""}
 時間帯: ${env.timeOfDay}
 天気: ${env.weather ?? "不明"}${recentPart}

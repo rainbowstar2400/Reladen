@@ -851,6 +851,60 @@ describe('POST /api/sync/[table]', () => {
     expect(mocks.upsert.mock.calls[0][0][0].family_sub_type).toBe('sister');
   });
 
+  it('同期許可列: residents.profile_notes を profile_notes として upsert する', async () => {
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
+
+    const req = makeRequest('residents', {
+      changes: [
+        {
+          data: {
+            id: '10101010-1010-4101-8101-101010101010',
+            name: 'Alice',
+            profile_notes: { about: 'x' },
+            updated_at: '2026-03-15T00:00:00.000Z',
+            deleted: false,
+          },
+          updated_at: '2026-03-15T00:00:00.000Z',
+          deleted: false,
+        },
+      ],
+    });
+
+    const res = await POST(req as any, { params: { table: 'residents' } } as any);
+    expect(res.status).toBe(200);
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert.mock.calls[0][0][0].profile_notes).toEqual({ about: 'x' });
+  });
+
+  it('同期許可列: relations.about を about として upsert する', async () => {
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
+
+    const req = makeRequest('relations', {
+      changes: [
+        {
+          data: {
+            id: '20202020-2020-4202-8202-202020202020',
+            aId: '11111111-1111-4111-8111-111111111111',
+            bId: '22222222-2222-4222-8222-222222222222',
+            type: 'family',
+            about: '中学からの付き合い',
+            updated_at: '2026-03-15T01:00:00.000Z',
+            deleted: false,
+          },
+          updated_at: '2026-03-15T01:00:00.000Z',
+          deleted: false,
+        },
+      ],
+    });
+
+    const res = await POST(req as any, { params: { table: 'relations' } } as any);
+    expect(res.status).toBe(200);
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(mocks.upsert.mock.calls[0][0][0].about).toBe('中学からの付き合い');
+  });
+
   it('同期許可列: feelings の拡張列を snake_case として upsert する', async () => {
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());

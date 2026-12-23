@@ -2,6 +2,7 @@
 // 会話生成プロンプトビルダー
 // 「コードが"何を"、LLMが"どう言うか"」の原則に基づく
 
+import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import type { ConsultEcho } from "@repo/shared/logic/consult-echo";
 import type {
   SpeechProfile,
@@ -31,8 +32,11 @@ export type CharacterProfile = {
   firstPerson?: string | null;
   mbti?: string | null;
   traits: Partial<Traits>;
+  /** 話に出てきそうなもの */
   interests: string[];
   speechProfile?: SpeechProfile | null;
+  /** 作者が書いた、数字や単語では表せないこと */
+  notes?: ProfileNotes;
 };
 
 /** ペア間のニックネーム情報 */
@@ -49,6 +53,8 @@ export type PromptInput = {
   relation: {
     type: string;
     familySubType?: string | null;
+    /** この2人について */
+    about?: string | null;
     feelingAtoB: { label: string; score: number };
     feelingBtoA: { label: string; score: number };
   };
@@ -273,7 +279,11 @@ function formatCharacterBlock(char: CharacterProfile): string {
     lines.push(`  ${attrParts.join(" / ")}`);
   }
   if (char.interests.length > 0) {
-    lines.push(`  興味: ${char.interests.join("、")}`);
+    const topics = char.interests.map((word) => {
+      const note = char.notes?.topics?.[word];
+      return note ? `${word}（${note}）` : word;
+    });
+    lines.push(`  話に出てきそうなもの: ${topics.join("、")}`);
   }
 
   // MBTI（認知スタイル）
@@ -283,8 +293,12 @@ function formatCharacterBlock(char: CharacterProfile): string {
   }
 
   // 5特性（行動記述）
-  const traitLine = formatTraitDescriptions(char.traits);
+  const traitLine = formatTraitDescriptions(char.traits, char.notes?.traits);
   lines.push(`  ${traitLine}`);
+
+  if (char.notes?.about) {
+    lines.push(`  この人について: ${char.notes.about}`);
+  }
 
   return lines.join("\n");
 }
@@ -324,14 +338,20 @@ export function buildUserPrompt(input: PromptInput): string {
   directionLines.push(`${structure.initiatorName}のスタンス: ${structure.initiatorStance}（${stanceLabel(structure.initiatorStance)}）`);
   directionLines.push(`${structure.responderName}のスタンス: ${structure.responderStance}（${stanceLabel(structure.responderStance)}）`);
   directionLines.push(`温度感: ${structure.temperature}（${temperatureLabel(structure.temperature)}）`);
-  directionLines.push(`${structure.initiatorName}の発話は${structure.initiatorTurnLength}、${structure.responderName}の発話は${structure.responderTurnLength}`);
+  directionLines.push(`${structure.initiatorName}の発話は${structure.initiatorTurnLength}、${structure.responderName}の発話は${structure.responderTurnLength}（長くてもこのくらい。ひとことだけの発話も混ぜる）`);
 
   // third_party コンテキスト
   if (topic.thirdPartyContext) {
     const ctx = topic.thirdPartyContext;
-    directionLines.push(`${structure.initiatorName}が知っていること:`);
-    for (const fact of ctx.knownFacts) {
-      directionLines.push(`  - ${fact}`);
+    if (ctx.basics) directionLines.push(`${ctx.characterName}: ${ctx.basics}`);
+    if (ctx.initiatorView) {
+      directionLines.push(`${structure.initiatorName}から見た${ctx.characterName}: ${ctx.initiatorView}`);
+    }
+    if (ctx.knownFacts.length > 0) {
+      directionLines.push(`${structure.initiatorName}が知っていること:`);
+      for (const fact of ctx.knownFacts) {
+        directionLines.push(`  - ${fact}`);
+      }
     }
     directionLines.push(
       `${structure.responderName}と${ctx.characterName}の関係: ${ctx.listenerKnowsCharacter ? "知り合い" : "なし（直接は知らない）"}`,
@@ -373,6 +393,13 @@ export function buildUserPrompt(input: PromptInput): string {
 
   if (input.gameDate) settingLines.push(`日付: ${input.gameDate}`);
   settingLines.push(relationBlock);
+
+  // 作者が書いた、2人のあいだのこと
+  if (relation.about) settingLines.push(`この2人について: ${relation.about}`);
+  for (const [from, to] of [[charA, charB], [charB, charA]]) {
+    const view = from.notes?.people?.find((p) => p.id === to.id)?.note;
+    if (view) settingLines.push(`${from.name}から見た${to.name}: ${view}`);
+  }
 
   // D-3: ニックネーム注入
   if (input.nicknames?.aCallsB || input.nicknames?.bCallsA) {
@@ -468,7 +495,7 @@ export function buildUserPrompt(input: PromptInput): string {
   const rules = [
     "- 12〜16ターンの会話を生成",
     "- 1発話は40文字を超えないこと。長さをそろえない。10文字以下のひとことを3回以上、30文字以上の発話も混ぜる",
-    `- ${aName}と${bName}のセリフを入れ替えたら成り立たないようにする。それぞれに、その人の性格・興味・職業・年齢からしか出てこないセリフを2つ以上入れる`,
+    `- ${aName}と${bName}のセリフを入れ替えたら成り立たないようにする。それぞれに、その人の性格や背景からしか出てこないセリフを入れる。ただし、情報が少ないところを想像で引き伸ばしたり、設定をそのまま読み上げたりしない`,
     "- 2人の感じ方をそろえない。同じものを見ても、目がいくところや反応のしかたが違う。好みややり方の違いが、会話の中で少なくとも1回は表に出る（言い争いにはしなくてよい）",
     "- 「うん」「そうだね」のような同意だけで受けるのは、会話全体で2回まで。聞き返す、別の見方を出す、からかう、話をそらす、黙るなども使う",
     "- 感想を言い合うだけにしない。手元の物、していること、体の感覚、思い出した出来事など、具体的なものを出す。きれいな比喩は会話全体で1回まで",
@@ -480,9 +507,14 @@ export function buildUserPrompt(input: PromptInput): string {
     "- 関連のない新話題を唐突に導入しない",
     "- 話題が一段落したら自然に終える。毎回、別れのあいさつや、いい雰囲気のまとめで締めない",
     "- 汎用テンプレ台詞の連発は避ける",
-    "- 各キャラは、登場人物の職業・興味に合った行動や知識で描くこと。設定にない趣味や特技を、以前からのものとして作らない",
+    "- 各キャラは、登場人物の職業や「話に出てきそうなもの」に合った行動や知識で描くこと。「話に出てきそうなもの」は好きなものとは限らず、毎回出す必要もない。設定にない趣味や特技を、以前からのものとして作らない",
+    "- 同じ人の好みや事情が、会話の途中で食い違わないようにする",
     "- 会話の冒頭を毎回同じパターンにしないこと。「あ、〇〇じゃん」のような驚き型の挨拶だけでなく、既に隣にいる状態からの「そういえばさ」、相手の行動へのツッコミ「何読んでんの」、作業中の声かけ等、多様な始め方をすること",
   ];
+
+  if ([charA, charB].some((c) => c.notes?.about || c.notes?.people?.length) || relation.about) {
+    rules.push("- 「この人について」「この2人について」「〜から見た〜」は、その人を正しく描くための背景。本人が口にしないことや、相手が知らないことも含む。説明するようにセリフへ書かず、言葉の選び方・ためらい・反応に出す。触れる必要がなければ触れない");
+  }
 
   // ニックネームルール
   if (input.nicknames?.aCallsB || input.nicknames?.bCallsA) {

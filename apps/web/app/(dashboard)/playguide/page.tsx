@@ -274,9 +274,9 @@ export default function PlayguidePage() {
                                 </ul>
                             </div>
 
-                            {/* 興味・好きなもの */}
+                            {/* 話に出てきそうなもの */}
                             <div className="p-5 border rounded-lg bg-card shadow-sm space-y-3">
-                                <h4 className="font-bold text-lg border-b pb-2">● 興味・好きなもの</h4>
+                                <h4 className="font-bold text-lg border-b pb-2">● 話に出てきそうなもの</h4>
                                 <div className="flex gap-2 flex-wrap">
                                     <span className="px-2 py-1 bg-secondary text-secondary-foreground rounded text-xs">読書</span>
                                     <span className="px-2 py-1 bg-secondary text-secondary-foreground rounded text-xs">音楽</span>
@@ -284,8 +284,8 @@ export default function PlayguidePage() {
                                     <span className="text-xs text-muted-foreground self-center">...など</span>
                                 </div>
                                 <p className="text-sm text-muted-foreground">
-                                    自由なタグで登録できます。数に制限はありません。<br />
-                                    関連したものに会話の中で触れることが多くなります。
+                                    好きなものでなくても構いません。この子の話に出てきそうなものを、単語で登録します。<br />
+                                    それぞれに、ひとことを添えられます（例：イヤホン … 周りの音を消すため）。
                                 </p>
                             </div>
 

@@ -301,7 +301,7 @@ export default function ResidentDetailPage({ params }: { params: { id: string } 
                       }
                     />
                     <ProfileRow
-                      label="興味・関心"
+                      label="話に出てきそうなもの"
                       value={
                         resident.interests && resident.interests.length > 0 ? (
                           <div className="flex flex-wrap gap-2">

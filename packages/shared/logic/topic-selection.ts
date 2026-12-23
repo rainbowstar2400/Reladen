@@ -21,7 +21,10 @@ export type CharacterContext = {
   id: string;
   name: string;
   traits: Partial<Traits>;
+  /** 話に出てきそうなもの */
   interests: string[];
+  /** 話によく出てきそうな人 */
+  people?: { id: string; note: string }[];
 };
 
 /** ペアの関係性コンテキスト */
@@ -52,6 +55,10 @@ export type TopicSelectionInput = {
   situation?: string;
   /** キャラクターID → 名前のマップ（third_party 名前解決用） */
   nameMap?: Map<string, string>;
+  /** 住人ごとの、面識がある住人のID */
+  acquaintances?: Record<string, string[]>;
+  /** 住人ごとの基本情報（年齢など。third_party 用） */
+  basicsById?: Map<string, string>;
   /** 主導者の最近の出来事（self_experience用） */
   recentEventsA?: RecentEvent[];
   /** 現在の日付（seasonal用、例: "2026-03-18"） */
@@ -243,6 +250,22 @@ function generateThirdPartyCandidates(
   }
 
   const candidates: TopicCandidate[] = [];
+
+  // 「話によく出てきそうな人」。人数が多くても第三者の話に偏らないよう、1人だけ候補にする
+  const people = (initiator.people ?? []).filter(
+    (p) => p.id !== responder.id && !bySubject.has(p.id) && input.nameMap?.has(p.id),
+  );
+  if (people.length > 0) {
+    const person = people[Math.floor(Math.random() * people.length)];
+    candidates.push({
+      source: "third_party" as TopicSource,
+      label: `${input.nameMap?.get(person.id)}のこと`,
+      detail: "最近の具体的な出来事は知らない。普段の様子や、その人への気持ちを話す",
+      score: 0,
+      aboutCharacterId: person.id,
+    });
+  }
+
   bySubject.forEach((facts, aboutId) => {
     const name = input.nameMap?.get(aboutId) ?? aboutId;
     candidates.push({
@@ -431,12 +454,16 @@ export function selectTopic(
     const responderKnowledge = responder === input.characterA
       ? input.knowledgeByA
       : input.knowledgeByB;
-    const listenerKnows = responderKnowledge.some((k) => k.about === aboutId);
+    const listenerKnows = responderKnowledge.some((k) => k.about === aboutId)
+      || Boolean(input.acquaintances?.[responder.id]?.includes(aboutId));
+    const note = initiator.people?.find((p) => p.id === aboutId)?.note;
 
     selected.thirdPartyContext = {
       characterName,
       knownFacts: facts,
       listenerKnowsCharacter: listenerKnows,
+      basics: input.basicsById?.get(aboutId),
+      initiatorView: note || undefined,
     };
   }
 

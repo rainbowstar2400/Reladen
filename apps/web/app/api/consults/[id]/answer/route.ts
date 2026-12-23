@@ -1,6 +1,7 @@
 // apps/web/app/api/consults/[id]/answer/route.ts
 // 相談回答処理 API: GPT返答生成 + trustDelta計算 + event更新
 
+import { parseProfileNotes } from '@repo/shared/types/profile-notes';
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { putKV as putAny, listKV as listAny } from "@/lib/db/kv-server";
@@ -114,6 +115,7 @@ export async function POST(
         age: resident.age,
         mbti: resident.mbti,
         traits,
+        notes: parseProfileNotes(resident.profile_notes),
         speechProfileSummary: speechSummary,
       },
       trustBandTone: TRUST_BAND_TONE[trustBand],

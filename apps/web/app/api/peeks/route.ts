@@ -1,6 +1,7 @@
 // apps/web/app/api/peeks/route.ts
 // 覗く機能 API: 住人の「今の様子」を GPT で生成
 
+import { parseProfileNotes } from '@repo/shared/types/profile-notes';
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { listKV as listAny } from "@/lib/db/kv-server";
@@ -83,6 +84,7 @@ export async function POST(req: Request) {
         mbti: resident.mbti,
         traits: resident.traits ?? {},
         interests: Array.isArray(resident.interests) ? resident.interests : [],
+        notes: parseProfileNotes(resident.profile_notes),
       },
       environment: {
         timeOfDay: timeOfDay ?? "日中",

@@ -25,6 +25,7 @@ import {
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
 import type { WeatherKind } from "@repo/shared/types";
+import { parseProfileNotes, type ProfileNotes } from "@repo/shared/types/profile-notes";
 import type { Wish } from "@repo/shared/logic/wish";
 import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
 import { buildConversationStructure, determineInitiator, type StructureInput } from "@repo/shared/logic/conversation-structure";
@@ -65,6 +66,8 @@ export type RunConversationArgs = {
   relation: {
     type: "none" | "acquaintance" | "friend" | "best_friend" | "lover" | "family";
     familySubType?: string | null;
+    /** この2人について */
+    about?: string | null;
     feelingAtoB: { label: string; score: number };
     feelingBtoA: { label: string; score: number };
   };
@@ -86,6 +89,10 @@ export type RunConversationArgs = {
   threadId?: string;
   /** キャラクターID → 名前のマップ（third_party 名前解決用） */
   nameMap?: Map<string, string>;
+  /** 住人ごとの基本情報（third_party 用） */
+  basicsById?: Map<string, string>;
+  /** 住人ごとの、面識がある住人のID */
+  acquaintances?: Record<string, string[]>;
   /** 各キャラの最近の出来事（self_experience用） */
   recentEventsByCharacter?: Record<string, import("@repo/shared/types/conversation-generation").RecentEvent[]>;
   /** 現在の日付（seasonal用、例: "2026-03-18"） */
@@ -113,6 +120,7 @@ export type RunCharacterProfile = {
   traits: Partial<Traits>;
   interests: string[];
   speechProfile?: SpeechProfile | null;
+  notes?: ProfileNotes;
 };
 
 /** パイプラインの結果 */
@@ -180,6 +188,7 @@ function toCharacterContext(profile: RunCharacterProfile): CharacterContext {
     name: profile.name,
     traits: profile.traits,
     interests: profile.interests,
+    people: profile.notes?.people,
   };
 }
 
@@ -195,6 +204,7 @@ function toCharacterProfile(profile: RunCharacterProfile): CharacterProfile {
     traits: profile.traits,
     interests: profile.interests,
     speechProfile: profile.speechProfile,
+    notes: profile.notes,
   };
 }
 
@@ -300,16 +310,23 @@ function resolveOccupationLabel(
   return uuidStringSchema.safeParse(occupation).success ? null : occupation;
 }
 
+const GENDER_LABELS: Record<string, string> = { male: "男性", female: "女性" };
+
 async function loadCharacterProfiles(
   participantIds: [string, string],
-): Promise<{ profiles: Record<string, RunCharacterProfile>; nameMap: Map<string, string> }> {
+): Promise<{
+  profiles: Record<string, RunCharacterProfile>;
+  nameMap: Map<string, string>;
+  basicsById: Map<string, string>;
+}> {
   const uniqueIds = Array.from(new Set(participantIds));
-  if (uniqueIds.length === 0) return { profiles: {}, nameMap: new Map() };
+  if (uniqueIds.length === 0) return { profiles: {}, nameMap: new Map(), basicsById: new Map() };
 
   const rows = (await listActiveAny("residents")) as unknown as Array<Record<string, unknown>>;
   const dict: Record<string, RunCharacterProfile> = {};
   const nameMap = new Map<string, string>();
-  if (rows.length === 0) return { profiles: dict, nameMap };
+  const basicsById = new Map<string, string>();
+  if (rows.length === 0) return { profiles: dict, nameMap, basicsById };
 
   // 全住民の名前マップを構築（third_party 名前解決用）
   for (const raw of rows) {
@@ -317,6 +334,11 @@ async function loadCharacterProfiles(
     if (!rid) continue;
     const rname = typeof (raw as any)?.name === "string" ? (raw as any).name : undefined;
     if (rname) nameMap.set(rid, rname);
+    const basics = [
+      Number.isFinite(Number(raw.age ?? NaN)) ? `${Number(raw.age)}歳` : null,
+      GENDER_LABELS[String(raw.gender)],
+    ].filter(Boolean);
+    if (basics.length > 0) basicsById.set(rid, basics.join("・"));
   }
 
   const participantRows = rows.filter((raw) => {
@@ -451,10 +473,11 @@ async function loadCharacterProfiles(
       traits,
       interests,
       speechProfile,
+      notes: parseProfileNotes(r.profile_notes),
     };
   }
 
-  return { profiles: dict, nameMap };
+  return { profiles: dict, nameMap, basicsById };
 }
 
 async function resolveThreadContext(
@@ -491,7 +514,12 @@ async function resolveThreadContext(
 /** 関係性タイプを KV から読み込み */
 async function loadRelationForPair(
   participants: [string, string],
-): Promise<{ type: string; familySubType?: string | null } | undefined> {
+): Promise<{
+  type?: string;
+  familySubType?: string | null;
+  about?: string | null;
+  acquaintances: Record<string, string[]>;
+} | undefined> {
   const rows = (await listActiveAny("relations")) as unknown as RelationRow[] | null;
   if (!Array.isArray(rows)) return undefined;
   const [a, b] = participants;
@@ -505,11 +533,21 @@ async function loadRelationForPair(
     })
     .sort((lhs, rhs) => toUpdatedAtMillis(rhs) - toUpdatedAtMillis(lhs));
 
+  const acquaintances: Record<string, string[]> = { [a]: [], [b]: [] };
+  for (const rel of rows) {
+    if (!rel || rel.deleted || !rel.type || rel.type === "none") continue;
+    const { aId, bId } = pickRelationPair(rel);
+    if (!aId || !bId) continue;
+    acquaintances[aId]?.push(bId);
+    acquaintances[bId]?.push(aId);
+  }
+
   const match = matches[0];
-  if (!match?.type) return undefined;
   return {
-    type: match.type,
-    familySubType: (match as any).family_sub_type ?? null,
+    type: match?.type,
+    familySubType: (match as any)?.family_sub_type ?? null,
+    about: (match as any)?.about ?? null,
+    acquaintances,
   };
 }
 
@@ -855,6 +893,8 @@ export async function runConversation(
     environment: args.environment,
     situation: args.situation,
     nameMap: args.nameMap,
+    basicsById: args.basicsById,
+    acquaintances: args.acquaintances,
     recentEventsA: args.recentEventsByCharacter?.[seedInitiator.id],
     currentDate: args.currentDate,
   };
@@ -1260,13 +1300,13 @@ async function generateConversation(
   const now = wish ? new Date(wish.scheduledAt) : new Date();
 
   // 1) プロフィール読み込み
-  const { profiles: characters, nameMap } = await loadCharacterProfiles(participants);
+  const { profiles: characters, nameMap, basicsById } = await loadCharacterProfiles(participants);
   if (!characters[participants[0]] || !characters[participants[1]]) {
     throw new Error("[runConversationFromApi] Could not load profiles for one or both participants.");
   }
 
   // 2) 関係性読み込み
-  let relationData: { type: string; familySubType?: string | null } | undefined;
+  let relationData: Awaited<ReturnType<typeof loadRelationForPair>>;
   try {
     relationData = await loadRelationForPair(participants);
   } catch (error) {
@@ -1390,6 +1430,7 @@ async function generateConversation(
     relation: {
       type: (relationType ?? "acquaintance") as RunConversationArgs["relation"]["type"],
       familySubType: relationData?.familySubType ?? null,
+      about: relationData?.about ?? null,
       feelingAtoB: feelings.aToB,
       feelingBtoA: feelings.bToA,
     },
@@ -1402,6 +1443,8 @@ async function generateConversation(
     knowledgeByA,
     knowledgeByB,
     nameMap,
+    basicsById,
+    acquaintances: relationData?.acquaintances,
     recentEventsByCharacter: {
       [participants[0]]: eventsA,
       [participants[1]]: eventsB,
