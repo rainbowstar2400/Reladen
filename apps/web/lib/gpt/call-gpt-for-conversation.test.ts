@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/env", () => ({ env: { OPENAI_API_KEY: "test" } }));
 
-import { cleanLineText } from "@/lib/gpt/call-gpt-for-conversation";
+import { cleanLineText, closeSentence } from "@/lib/gpt/call-gpt-for-conversation";
 
 describe("cleanLineText", () => {
   it.each([
@@ -19,4 +19,14 @@ describe("cleanLineText", () => {
     "ふつうのセリフは変えない: %s",
     (text) => expect(cleanLineText(text)).toBe(text),
   );
+});
+
+describe("closeSentence", () => {
+  it("句点が抜けていたら補う", () => {
+    expect(closeSentence("五分ね。ほんとに五分な")).toBe("五分ね。ほんとに五分な。");
+  });
+
+  it.each(["五分ね。", "いいの？", "ありがとう！", "先のこと、か……", "おっけ～", "うーー", ""])("%s には付けない", (text) => {
+    expect(closeSentence(text)).toBe(text);
+  });
 });

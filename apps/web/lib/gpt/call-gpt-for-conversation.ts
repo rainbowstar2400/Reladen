@@ -99,6 +99,11 @@ export function cleanLineText(value: string): string {
   return text.endsWith("」") && !text.includes("「") ? text.slice(0, -1).trimEnd() : text;
 }
 
+/** 文の終わりを示す記号や、余韻を残す記号で終わっていなければ「。」を付ける。会話ごとに付いたり付かなかったりするため */
+export function closeSentence(text: string): string {
+  return !text || /[。．！？!?…‥～〜ー―—♪」』）)]$/u.test(text) ? text : `${text}。`;
+}
+
 function sanitizeOutput(
   raw: unknown,
   ctx: { threadId: string; participants: [string, string] },
@@ -120,7 +125,7 @@ function sanitizeOutput(
     obj.lines = (obj.lines as unknown[])
       .map((line, i) => {
         if (!isRecord(line)) return null;
-        const text = typeof line.text === "string" ? cleanLineText(line.text) : "";
+        const text = typeof line.text === "string" ? closeSentence(cleanLineText(line.text)) : "";
         if (!text) return null;
         const speakerRaw = typeof line.speaker === "string" ? line.speaker : undefined;
         const speaker = speakerRaw && participantSet.has(speakerRaw)
