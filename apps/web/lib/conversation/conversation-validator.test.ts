@@ -54,6 +54,17 @@ function baseStructure(overrides?: Partial<{
 }
 
 describe("conversation-validator", () => {
+  it("長すぎる会話は警告だけにして、作り直さない。短すぎるときは作り直す", () => {
+    const check = (turnCount: number) => validateConversationOutput({
+      output: createOutput({ turnCount, aText: "a".repeat(20), bText: "b".repeat(20) }),
+      structure: baseStructure(), firstPersonMap: {},
+    });
+    const long = check(31);
+    expect(long.valid).toBe(true);
+    expect(long.violations.some((v) => v.rule === "turn_count")).toBe(true);
+    expect(check(7).valid).toBe(false);
+  });
+
   it("turn_count は 11 で警告、12 で非違反", () => {
     const result11 = validateConversationOutput({
       output: createOutput({ turnCount: 11, aText: "a".repeat(20), bText: "b".repeat(20) }),

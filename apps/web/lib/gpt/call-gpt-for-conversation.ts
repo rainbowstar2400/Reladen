@@ -17,8 +17,9 @@ import {
 } from "@repo/shared/logic/conversation-validator";
 import type { ConversationStructure } from "@repo/shared/types/conversation-generation";
 import { env } from "@/env";
+import { CONVERSATION_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 
-const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...CONVERSATION_CLIENT_OPTIONS });
 
 const MAX_RETRY_COUNT = 1;
 

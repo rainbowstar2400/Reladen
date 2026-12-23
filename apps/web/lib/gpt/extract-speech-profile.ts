@@ -6,9 +6,10 @@ import { z } from "zod";
 import type { SpeechProfile } from "@repo/shared/types/conversation-generation";
 import { SPEECH_SAMPLE_PHRASE } from "@repo/shared/gpt/prompts/conversation-prompt";
 import { env } from "@/env";
+import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 
-const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...AUX_CLIENT_OPTIONS });
 
 // ---------------------------------------------------------------------------
 // JSON Schema（OpenAI structured output 用）

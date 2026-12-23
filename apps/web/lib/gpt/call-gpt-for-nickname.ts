@@ -3,11 +3,12 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 import { buildNicknamePrompt } from "@repo/shared/gpt/prompts/nickname-prompt";
 import type { NicknameGenerationInput } from "@repo/shared/logic/nickname";
 
-const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...AUX_CLIENT_OPTIONS });
 
 export type NicknameOutput = {
   nicknameAtoB: string;

@@ -3,11 +3,12 @@
 
 import OpenAI from "openai";
 import { env } from "@/env";
+import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 import { buildPeekPrompt, type PeekPromptInput } from "@repo/shared/gpt/prompts/peek-prompt";
 import { peekOutputSchema, peekOutputJsonSchema, type PeekOutput } from "@repo/shared/gpt/schemas/peek-output";
 
-const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...AUX_CLIENT_OPTIONS });
 
 const FALLBACK_PEEKS: PeekOutput[] = [
   { situation: "リビングのソファに座って、ぼんやり窓の外を眺めている。", monologue: "…今日は静かだな。" },
