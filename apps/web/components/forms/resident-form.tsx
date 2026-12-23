@@ -120,6 +120,11 @@ const residentFormSchema = z.object({
 
 type ResidentFormValues = z.infer<typeof residentFormSchema>;
 
+/** 同じ名前のプリセットが複数あるとき、選択肢には1つだけ出す（選択肢は名前で区別するため） */
+function isFirstOfLabel(preset: Preset, index: number, presets: Preset[]): boolean {
+  return presets.findIndex((other) => other.label === preset.label) === index;
+}
+
 /** 数字だけのときの、会話での出方の説明 */
 function describeTrait(key: keyof typeof TRAIT_LABELS, value: number): string {
   const tier = traitTier(value);
@@ -229,7 +234,10 @@ export function ResidentForm({
     const speechExample = extras?.example ?? null;
 
     const allCategoryPresets = allPresets.filter((p: Preset) => p.category === category);
-    const existing = allCategoryPresets.find((p: Preset) => p.label === trimmedLabel);
+    // 同じ名前が複数あるときは、この住人が今使っているものを優先し、別のものへ付け替えない
+    const currentIds = [formDefaultValues?.speechPreset, formDefaultValues?.occupation, formDefaultValues?.firstPerson];
+    const sameLabel = allCategoryPresets.filter((p: Preset) => p.label === trimmedLabel);
+    const existing = sameLabel.find((p: Preset) => currentIds.includes(p.id)) ?? sameLabel[0];
 
     if (existing) {
       let needsUpdate = false;
@@ -279,12 +287,15 @@ export function ResidentForm({
   const managedPresets = useMemo(() => {
     const speech = allPresets
       .filter((p: Preset) => p.category === 'speech' && p.isManaged)
+      .filter(isFirstOfLabel)
       .sort((a: Preset, b: Preset) => a.label.localeCompare(b.label));
     const occupation = allPresets
       .filter((p: Preset) => p.category === 'occupation' && p.isManaged)
+      .filter(isFirstOfLabel)
       .sort((a: Preset, b: Preset) => a.label.localeCompare(b.label));
     const first_person = allPresets
       .filter((p: Preset) => p.category === 'first_person' && p.isManaged)
+      .filter(isFirstOfLabel)
       .sort((a: Preset, b: Preset) => a.label.localeCompare(b.label));
     return { speech, occupation, first_person };
   }, [allPresets]);
