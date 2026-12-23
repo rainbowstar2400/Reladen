@@ -118,10 +118,10 @@ const residentFormSchema = z.object({
 
 type ResidentFormValues = z.infer<typeof residentFormSchema>;
 
-/** 数字だけのときに、AIへ伝わる説明 */
+/** 数字だけのときの、会話での出方の説明 */
 function describeTrait(key: keyof typeof TRAIT_LABELS, value: number): string {
   const tier = traitTier(value);
-  return tier === 'neutral' ? '（ふつう。特に何も伝えません）' : TRAIT_BEHAVIOR_MAP[key][tier];
+  return tier === 'neutral' ? '（ふつう）' : TRAIT_BEHAVIOR_MAP[key][tier];
 }
 
 /** 保存された値から、補足の欄の初期値を作る */
@@ -1364,7 +1364,7 @@ export function ResidentForm({
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor={`trait-note-${key}`} className="text-xs font-normal text-muted-foreground">
-                        AIにはこう伝わります（違えば書き換えられます）
+                        会話では、こんなふうに出ます（違えば書き換えられます）
                       </Label>
                       <Input
                         id={`trait-note-${key}`}
@@ -1389,7 +1389,7 @@ export function ResidentForm({
               <FormItem>
                 <Label htmlFor="resident-about">この子について</Label>
                 <p className="text-xs text-muted-foreground">
-                  上の欄では表せない、でもこれがないとこの子にならないことを。セリフを書くAIだけが読みます。
+                  上の欄では表せない、でもこれがないとこの子にならないことを。会話での言葉選びや反応に影響します。
                 </p>
                 <FormControl>
                   <Textarea
