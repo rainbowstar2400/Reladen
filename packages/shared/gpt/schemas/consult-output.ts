@@ -80,3 +80,21 @@ export const consultReplyJsonSchema = {
     additionalProperties: false,
   },
 };
+
+// ---------------------------------------------------------------------------
+// 呼び方の相談の出力
+// ---------------------------------------------------------------------------
+
+export const playerCallOutputSchema = z.object({ content: z.string(), suggestion: z.string() });
+export type PlayerCallOutput = z.infer<typeof playerCallOutputSchema>;
+
+export const playerCallJsonSchema = {
+  name: "player_call",
+  strict: true,
+  schema: {
+    type: "object" as const,
+    properties: { content: { type: "string" as const }, suggestion: { type: "string" as const } },
+    required: ["content", "suggestion"],
+    additionalProperties: false,
+  },
+};

@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import { listLocal } from '@/lib/db-local';
 import type { Resident } from '@/types';
 
-type Choice = { id: string; label: string; favorability?: string };
+type Choice = { id: string; label: string; favorability?: string; input?: boolean };
 
 type Variant = {
   quality: string;
   title: string;
   content: string;
   choices: Choice[];
+  suggestion?: string;
   reply?: string;
   picked?: string;
 };
@@ -57,15 +58,26 @@ export default function ConsultPreviewPage() {
     setBusy(false);
   };
 
-  const preview = () => run(async () => {
-    const result = await request({ residentId });
+  const preview = (playerCall = false) => run(async () => {
+    const result = await request({ residentId, playerCall });
     setSeed(result.seed);
     setVariants(result.variants);
   });
 
   const answer = (variant: Variant, choice: Choice) => run(async () => {
+    // 呼び方の相談だけ、決まった呼び方も渡す
+    let decidedCall: string | null | undefined;
+    let label = choice.label;
+    if (variant.suggestion) {
+      decidedCall = choice.id === 'keep' ? null : variant.suggestion;
+      if (choice.input) {
+        decidedCall = window.prompt('呼んでほしい呼び方')?.trim().slice(0, 20);
+        if (!decidedCall) return;
+        label = `「${decidedCall}」って呼んでほしい`;
+      }
+    }
     const { reply } = await request({
-      residentId, answer: { quality: variant.quality, content: variant.content, choice: choice.label, favorability: choice.favorability },
+      residentId, answer: { quality: variant.quality, content: variant.content, choice: label, favorability: choice.favorability, decidedCall },
     });
     setVariants((rows) => rows.map((v) => (v.quality === variant.quality ? { ...v, reply, picked: choice.label } : v)));
   });
@@ -87,9 +99,17 @@ export default function ConsultPreviewPage() {
           type="button"
           className="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50"
           disabled={busy || !residentId}
-          onClick={preview}
+          onClick={() => preview()}
         >
           {busy ? '生成中…' : '試しに見る'}
+        </button>
+        <button
+          type="button"
+          className="rounded border border-slate-400 px-4 py-2 disabled:opacity-50"
+          disabled={busy || !residentId}
+          onClick={() => preview(true)}
+        >
+          呼び方の相談を見る
         </button>
         {message && <p className="text-red-600">{message}</p>}
       </div>

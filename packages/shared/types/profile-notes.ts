@@ -7,6 +7,7 @@ import { z } from "zod";
 export const NOTE_MAX_LENGTH = 80;
 export const ABOUT_MAX_LENGTH = 400;
 export const MAX_PEOPLE = 10;
+export const PLAYER_CALL_MAX_LENGTH = 20;
 
 /** その子の話し方をつかむために、セリフを尋ねる場面 */
 export const LINE_SITUATIONS = {
@@ -23,6 +24,8 @@ const note = (max: number) => z.string().trim().max(max);
 export const profileNotesSchema = z.object({
   /** この子について */
   about: note(ABOUT_MAX_LENGTH).optional(),
+  /** 管理人（プレイヤー）の呼び方。本人が聞きに来て決まる。なければ「管理人さん」 */
+  playerCall: note(PLAYER_CALL_MAX_LENGTH).optional(),
   /** 性格の数字がどう表に出るか。書いてあれば、既定の説明の代わりにAIへ伝える */
   traits: z.object({
     sociability: note(NOTE_MAX_LENGTH),

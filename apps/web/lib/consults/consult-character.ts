@@ -10,9 +10,12 @@ import {
   type ConsultMaterial,
 } from "@repo/shared/logic/consult";
 import type { SpeechProfile } from "@repo/shared/types/conversation-generation";
+import { PLAYER_CALL_CATEGORY, shouldAskPlayerCall } from "@repo/shared/logic/player-call";
 import { parseProfileNotes } from "@repo/shared/types/profile-notes";
 import { getKV, listActiveKV } from "@/lib/db/kv-server";
 import { sbServer } from "@/lib/supabase/server";
+
+const PENDING_PLAYER_NAME = "_pending";
 
 const GENDER_LABELS: Record<string, string> = { male: "男性", female: "女性" };
 
@@ -87,4 +90,30 @@ export async function loadConsultMaterial(resident: any): Promise<ConsultMateria
     })),
     recentSeeds: consults.map((e) => e.payload?.seed).filter((s) => typeof s === "string"),
   }) ?? pickCategoryAndSeed(getTrust(resident).band);
+}
+
+export async function loadPlayerName(): Promise<string | null> {
+  const profiles = await listActiveKV<any>("player_profiles");
+  const name = profiles.find((p) => p.player_name)?.player_name;
+  return typeof name === "string" && name !== PENDING_PLAYER_NAME ? name : null;
+}
+
+/** 呼び方を聞きに来るときなら、管理人の名前を返す。そうでなければ null */
+export async function loadPlayerNameToAskCall(resident: any, now: Date): Promise<string | null> {
+  const { trust } = getTrust(resident);
+  const { playerCall } = parseProfileNotes(resident.profile_notes);
+  // 信頼度が足りないうちは、問い合わせもしない
+  if (!shouldAskPlayerCall({ trust, playerCall, playerName: "-", consults: [], nowMs: now.getTime() })) return null;
+
+  const [playerName, { data, error }] = await Promise.all([
+    loadPlayerName(),
+    sbServer().from("events").select("*").eq("kind", "consult").eq("deleted", false)
+      .contains("payload", { residentId: resident.id, category: PLAYER_CALL_CATEGORY })
+      .order("updated_at", { ascending: false })
+      .limit(5),
+  ]);
+  if (error) throw error;
+  return shouldAskPlayerCall({ trust, playerCall, playerName, consults: (data ?? []) as any[], nowMs: now.getTime() })
+    ? playerName
+    : null;
 }

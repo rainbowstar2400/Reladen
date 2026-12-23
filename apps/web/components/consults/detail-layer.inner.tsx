@@ -33,6 +33,7 @@ async function fetchConsultDetailForPanel(id: string): Promise<ConsultDetail> {
     ? choicesRaw.map((c: any, idx: number) => ({
       id: String(c?.id ?? c?.value ?? `c${idx + 1}`),
       label: String(c?.label ?? c?.text ?? c ?? `選択肢 ${idx + 1}`),
+      input: Boolean(c?.input),
     }))
     : [];
 
@@ -100,7 +101,7 @@ export default function ConsultDetailLayerInner() {
       open={!!consultId}
       data={detail}
       answering={answering}
-      onDecide={async (choiceId) => {
+      onDecide={async (choiceId, text) => {
         if (!consultId) return
 
         // 1. ローカルに回答を保存（consult_answers テーブル）
@@ -116,7 +117,7 @@ export default function ConsultDetailLayerInner() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ selectedChoiceId: choiceId }),
+            body: JSON.stringify({ selectedChoiceId: choiceId, text }),
           })
           if (res.ok) {
             const data = await res.json()
@@ -125,6 +126,7 @@ export default function ConsultDetailLayerInner() {
                 ? {
                     ...prev,
                     reply: data.reply,
+                    choices: data.choices ?? prev.choices,
                     systemAfter: [
                       ...(prev.systemAfter ?? []),
                       ...(data.trustDelta > 0

@@ -5,11 +5,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { X, Check } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { PLAYER_CALL_MAX_LENGTH } from '@repo/shared/types/profile-notes'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useConsultPresenceLock } from '@/lib/consults/use-consult-presence-lock'
 
 type Line = { speaker: string; text: string }
-type Choice = { id: string; label: string }
+/** input: 自分で書いて答える選択肢 */
+type Choice = { id: string; label: string; input?: boolean }
 
 export type ConsultDetail = {
   id: string
@@ -34,7 +37,7 @@ export function ConsultDetailPanelContent({
 }: {
   data: ConsultDetail
   /** 「回答する」押下で確定したときだけ呼ぶ（永続化は親側で） */
-  onDecide?: (choiceId: string) => void
+  onDecide?: (choiceId: string, text?: string) => void
   onClose?: () => void
   /** 回答処理中のローディング状態 */
   answering?: boolean
@@ -45,6 +48,10 @@ export function ConsultDetailPanelContent({
 
   // 一時選択（未確定）。クリックで何度でも変更可
   const [picked, setPicked] = useState<string | null>(null)
+  // 自分で書く答え
+  const [text, setText] = useState('')
+  const needsText = Boolean(data?.choices.find((c) => c.id === picked)?.input)
+  const incomplete = !picked || (needsText && !text.trim())
   // 確定済み選択（回答後に固定）。初期値は data.selectedChoiceId を反映
   const [committed, setCommitted] = useState<string | null>(data?.selectedChoiceId ?? null)
 
@@ -66,9 +73,9 @@ export function ConsultDetailPanelContent({
 
   // 「回答する」— picked を確定させ、保存フックを呼ぶ
   const decide = () => {
-    if (!picked || blockedByLock) return
+    if (!picked || incomplete || blockedByLock) return
     setCommitted(picked)      // ここで確定
-    onDecide?.(picked)        // ← 保存はこのタイミングだけ
+    onDecide?.(picked, needsText ? text.trim() : undefined) // ← 保存はこのタイミングだけ
   }
 
   // 強調・バッジ・返答は「確定済み」のみ対象
@@ -146,10 +153,22 @@ export function ConsultDetailPanelContent({
             )
           })}
 
+          {!answered && needsText && (
+            <Input
+              aria-label="呼んでほしい呼び方"
+              placeholder="呼んでほしい呼び方"
+              className="border-slate-300 bg-white/70 text-slate-700 placeholder:text-slate-400"
+              maxLength={PLAYER_CALL_MAX_LENGTH}
+              value={text}
+              autoFocus
+              onChange={(e) => setText(e.target.value)}
+            />
+          )}
+
           {/* 回答ボタン：未確定時のみ表示。未選択なら無効 */}
           {!answered && (
             <div className="flex justify-end pt-2">
-              <Button size="sm" disabled={!picked || blockedByLock || answering} onClick={decide}>
+              <Button size="sm" disabled={incomplete || blockedByLock || answering} onClick={decide}>
                 {answering ? '回答中…' : '回答する'}
               </Button>
             </div>
@@ -194,7 +213,7 @@ export default function ConsultDetailPanel({
   open: boolean
   data: ConsultDetail | null
   /** 「回答する」押下で確定したときだけ呼ぶ（永続化は親側で） */
-  onDecide?: (choiceId: string) => void
+  onDecide?: (choiceId: string, text?: string) => void
   answering?: boolean
 }) {
   const router = useRouter()

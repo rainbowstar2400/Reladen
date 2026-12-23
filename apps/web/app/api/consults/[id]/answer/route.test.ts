@@ -416,4 +416,29 @@ describe("POST /api/consults/[id]/answer", () => {
     expect((await POST(makeRequest("neutral"), params)).status).toBe(200);
     expect((await POST(makeRequest("neutral"), params)).status).toBe(409);
   });
+
+  it("呼び方の相談: 書いた呼び方を覚え、信頼度は変えない", async () => {
+    mocks.generateConsultReply.mockResolvedValue({ reply: "てっちゃん、ね。", favorability: "positive" });
+    const db: InMemoryDb = {
+      residents: [{ id: RESIDENT_ID, name: "住人A", deleted: false, trust_to_player: 80, traits: {}, profile_notes: { about: "x" } }],
+      events: [{
+        id: CONSULT_ID, kind: "consult", deleted: false,
+        payload: {
+          category: "player_call", residentId: RESIDENT_ID, content: "なんて呼べばいい？", suggestedCall: "テストさん",
+          choices: [{ id: "suggested", label: "a" }, { id: "keep", label: "b" }, { id: "custom", label: "c", input: true }],
+        },
+      }],
+    };
+    configureDb(db);
+    const post = (body: object) => POST(
+      new Request("http://localhost/x", { method: "POST", body: JSON.stringify(body) }), { params: { id: CONSULT_ID } },
+    );
+
+    expect((await post({ selectedChoiceId: "custom" })).status).toBe(400);
+    const res = await post({ selectedChoiceId: "custom", text: "てっちゃん" });
+    expect(await res.json()).toMatchObject({ reply: "てっちゃん、ね。", trustDelta: 0 });
+    expect(db.residents[0]).toMatchObject({ trust_to_player: 80, profile_notes: { about: "x", playerCall: "てっちゃん" } });
+    expect(db.events[0].payload).toMatchObject({ selectedChoiceId: "custom", reply: "てっちゃん、ね。" });
+    expect(db.events[0].payload.choices[2].label).toBe("「てっちゃん」って呼んでほしい");
+  });
 });
