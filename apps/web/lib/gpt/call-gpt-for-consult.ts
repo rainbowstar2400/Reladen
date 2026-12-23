@@ -6,8 +6,11 @@ import { env } from "@/env";
 import { AUX_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 import { AUX_MODEL_PARAMS } from "@/lib/gpt/aux-model";
 import { arrangeConsultChoices } from "@repo/shared/logic/consult";
+import { fallbackPlayerCall } from "@repo/shared/logic/player-call";
+import { PLAYER_CALL_MAX_LENGTH } from "@repo/shared/types/profile-notes";
 import {
   buildThemePrompt,
+  buildPlayerCallPrompt,
   buildReplyPrompt,
   type ThemePromptInput,
   type ReplyPromptInput,
@@ -17,16 +20,15 @@ import {
   consultThemeJsonSchema,
   consultReplyOutputSchema,
   consultReplyJsonSchema,
+  playerCallOutputSchema,
+  playerCallJsonSchema,
+  type PlayerCallOutput,
   type ConsultThemeOutput,
   type ConsultReplyOutput,
 } from "@repo/shared/gpt/schemas/consult-output";
 
 const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...AUX_CLIENT_OPTIONS });
 
-/** light: 補助タスク用のモデル / rich: 会話の生成と同じモデル（試し見で見比べる用） */
-export const CONSULT_QUALITIES = ["light", "rich"] as const;
-export type ConsultQuality = (typeof CONSULT_QUALITIES)[number];
-const MODEL_PARAMS = { light: AUX_MODEL_PARAMS, rich: { model: "gpt-5.1" } };
 
 // ---------------------------------------------------------------------------
 // テーマ生成
@@ -46,13 +48,12 @@ const FALLBACK_THEMES: ConsultThemeOutput[] = [
 
 export async function generateConsultTheme(
   input: ThemePromptInput,
-  quality: ConsultQuality = "light",
 ): Promise<ConsultThemeOutput> {
   const { system, user } = buildThemePrompt(input);
 
   try {
     const res = await client.responses.create({
-      ...MODEL_PARAMS[quality],
+      ...AUX_MODEL_PARAMS,
       max_output_tokens: 400,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },
@@ -97,13 +98,12 @@ const FALLBACK_REPLY: ConsultReplyOutput = {
 
 export async function generateConsultReply(
   input: ReplyPromptInput,
-  quality: ConsultQuality = "light",
 ): Promise<ConsultReplyOutput> {
   const { system, user } = buildReplyPrompt(input);
 
   try {
     const res = await client.responses.create({
-      ...MODEL_PARAMS[quality],
+      ...AUX_MODEL_PARAMS,
       max_output_tokens: 200,
       input: [
         { role: "system", content: [{ type: "input_text", text: system }] },
@@ -131,5 +131,42 @@ export async function generateConsultReply(
   } catch (error) {
     console.warn("[generateConsultReply] GPT call failed, using fallback.", error);
     return FALLBACK_REPLY;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 呼び方の相談
+// ---------------------------------------------------------------------------
+
+/** 管理人をなんて呼べばいいかを聞くセリフと、住人の案を作る */
+export async function generatePlayerCall(
+  input: Parameters<typeof buildPlayerCallPrompt>[0],
+): Promise<PlayerCallOutput> {
+  const fallback = fallbackPlayerCall(input.playerName);
+  const fallbackOutput = {
+    suggestion: fallback,
+    content: `なんて呼んでほしいとか、ある？ 自分で決めるなら……「${fallback}」とかかな。`,
+  };
+  const { system, user } = buildPlayerCallPrompt(input);
+  try {
+    const res = await client.responses.create({
+      ...AUX_MODEL_PARAMS,
+      max_output_tokens: 300,
+      input: [
+        { role: "system", content: [{ type: "input_text", text: system }] },
+        { role: "user", content: [{ type: "input_text", text: user }] },
+      ],
+      text: { format: { type: "json_schema", ...playerCallJsonSchema } },
+    });
+    const parsed = playerCallOutputSchema.safeParse(JSON.parse(res.output_text));
+    if (!parsed.success) return fallbackOutput;
+    const suggestion = parsed.data.suggestion.replace(/[「」]/g, "").trim();
+    const content = parsed.data.content.trim();
+    // 選択肢の「〇〇でいいよ」と、セリフの中の案が食い違わないようにする
+    const usable = suggestion && suggestion.length <= PLAYER_CALL_MAX_LENGTH && content.includes(suggestion);
+    return usable ? { content, suggestion } : fallbackOutput;
+  } catch (error) {
+    console.warn("[generatePlayerCall] GPT call failed, using fallback.", error);
+    return fallbackOutput;
   }
 }

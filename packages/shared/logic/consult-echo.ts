@@ -1,6 +1,8 @@
 // packages/shared/logic/consult-echo.ts
 // プレイヤーが相談に返した答えを、後日の住人同士の会話に反映する
 
+import { PLAYER_CALL_CATEGORY } from "@repo/shared/logic/player-call";
+
 /** 会話に反映する相談 */
 export type ConsultEcho = {
   consultId: string;
@@ -50,7 +52,8 @@ export function pickConsultEcho(params: {
   const candidates = events.flatMap((e) => {
     const p = e.payload;
     if (e.kind !== "consult" || e.deleted || typeof e.id !== "string" || !p) return [];
-    if (p.triggerEventId || echoed.has(e.id)) return [];
+    // 呼び方の相談は、住人同士の会話で話すことではない
+    if (p.triggerEventId || p.category === PLAYER_CALL_CATEGORY || echoed.has(e.id)) return [];
     if (!participants.includes(p.residentId)) return [];
     const answeredAt = Date.parse(p.answeredAt ?? "");
     if (!(answeredAt >= oldest)) return [];

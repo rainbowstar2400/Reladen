@@ -4,6 +4,8 @@
 // - ジッター付きインターバルで相談生成 API を定期呼び出し
 
 import { listLocal } from "@/lib/db-local";
+import { selectConversationCandidates } from "@/lib/conversation/candidates";
+import { fetchResidents } from "@/lib/data/residents";
 import { readDayRollover } from "@/lib/use-settings";
 import { isSameLogicalDay } from "@repo/shared/logic/day-rollover";
 
@@ -69,13 +71,14 @@ function markDailyConsult(residentId: string) {
 }
 
 // --- 抽選と API 呼び出し ---
-async function runConsultCheck(): Promise<void> {
+export async function runConsultCheck(): Promise<void> {
   // 75% 確率チェック
   if (Math.random() > 0.75) return;
 
   // 全住人取得
-  const residents = ((await listLocal("residents")) as any[]) ?? [];
-  const activeResidents = residents.filter((r) => !r.deleted);
+  const residents = await fetchResidents();
+  // 寝ている住人は相談に来ない。起きてから来る
+  const activeResidents = selectConversationCandidates(new Date(), residents) as any[];
   if (activeResidents.length === 0) return;
 
   // 未処理の relation_trigger を検索（最優先）
@@ -104,7 +107,8 @@ async function runConsultCheck(): Promise<void> {
       if (cooldownPairs.has(pair)) continue;
 
       const residentId = typeof t.payload?.residentId === "string" ? t.payload.residentId : null;
-      if (residentId && !hasDailyConsult(residentId)) {
+      const awake = activeResidents.some((r) => r.id === residentId);
+      if (residentId && awake && !hasDailyConsult(residentId)) {
         targetResidentId = residentId;
         triggerId = t.id;
         break;

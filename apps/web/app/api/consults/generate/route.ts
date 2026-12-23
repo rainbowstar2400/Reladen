@@ -10,8 +10,10 @@ import {
 } from "@/lib/db/kv-server";
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
 import { newId } from "@/lib/newId";
-import { getTrust, loadConsultCharacter, loadConsultMaterial } from "@/lib/consults/consult-character";
-import { generateConsultTheme } from "@/lib/gpt/call-gpt-for-consult";
+import { getTrust, loadConsultCharacter, loadConsultMaterial, loadPlayerNameToAskCall } from "@/lib/consults/consult-character";
+import { describeNow } from "@repo/shared/logic/jst-time";
+import { buildPlayerCallChoices, PLAYER_CALL_CATEGORY } from "@repo/shared/logic/player-call";
+import { generateConsultTheme, generatePlayerCall } from "@/lib/gpt/call-gpt-for-consult";
 import {
   buildTransitionChoices,
   CONSULT_EXPIRY_HOURS,
@@ -85,8 +87,10 @@ export async function POST(req: Request) {
     const character = await loadConsultCharacter(resident);
 
     let themeResult;
+    let suggestedCall: string | undefined;
     let category: string;
     let seed: string;
+    let playerNameToAsk: string | null = null;
 
     if (isTransition && triggerEvent) {
       // 関係遷移相談: 選択肢はテンプレートを使い、相談の文章だけを生成する
@@ -98,17 +102,26 @@ export async function POST(req: Request) {
         trustBandTone,
         material: { label: trigger === "confession" ? "好きな人に告白するか迷っている" : "恋人と別れるか迷っている" },
         isTransition: true,
+        now: describeNow(now),
       });
       themeResult = { ...theme, choices: buildTransitionChoices(trigger) };
+    } else if ((playerNameToAsk = await loadPlayerNameToAskCall(resident, now))) {
+      // 呼び方の相談: 信頼度が高くなった住人が、なんて呼んでほしいかを聞きに来る
+      category = PLAYER_CALL_CATEGORY;
+      seed = "呼び方のこと";
+      const { content, suggestion } = await generatePlayerCall({ character, trustBandTone, playerName: playerNameToAsk });
+      suggestedCall = suggestion;
+      themeResult = { title: seed, content, choices: buildPlayerCallChoices(suggestion) };
     } else {
       // 日常相談: その子に書かれていることや、最近の会話を種にする
-      const material = await loadConsultMaterial(resident);
+      const material = await loadConsultMaterial(resident, now);
       category = material.category;
       seed = material.seed;
       themeResult = await generateConsultTheme({
         character,
         trustBandTone,
         material: { label: material.seed, detail: material.detail },
+        now: describeNow(now),
       });
     }
 
@@ -125,6 +138,7 @@ export async function POST(req: Request) {
       category,
       seed,
       trustBand,
+      suggestedCall,
       expiresAt,
     };
 

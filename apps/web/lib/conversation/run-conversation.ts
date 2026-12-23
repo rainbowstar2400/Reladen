@@ -25,6 +25,7 @@ import {
   type CharacterContext,
 } from "@repo/shared/logic/topic-selection";
 import type { WeatherKind } from "@repo/shared/types";
+import { getTimeOfDay } from "@repo/shared/logic/jst-time";
 import { parseProfileNotes, type ProfileNotes } from "@repo/shared/types/profile-notes";
 import type { Wish } from "@repo/shared/logic/wish";
 import { pickConsultEcho, type ConsultEcho } from "@repo/shared/logic/consult-echo";
@@ -837,17 +838,7 @@ const WEATHER_LABELS: Record<WeatherKind, string> = {
 };
 
 function determineEnvironment(now: Date): { timeOfDay: string } {
-  const hourText = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Tokyo",
-    hour: "2-digit",
-    hour12: false,
-  }).format(now);
-  const hour = Number(hourText);
-  const effectiveHour = Number.isFinite(hour) ? hour : now.getUTCHours();
-  if (effectiveHour >= 6 && effectiveHour < 11) return { timeOfDay: "朝" };
-  if (effectiveHour >= 11 && effectiveHour < 16) return { timeOfDay: "昼" };
-  if (effectiveHour >= 16 && effectiveHour < 20) return { timeOfDay: "夕方" };
-  return { timeOfDay: "夜" };
+  return { timeOfDay: getTimeOfDay(now) };
 }
 
 // ---------------------------------------------------------------------------

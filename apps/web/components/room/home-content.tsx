@@ -377,6 +377,7 @@ export function HomeContent() {
     const choices: ConsultDetail['choices'] = choicesRaw.map((c, idx) => ({
       id: String(c?.id ?? c?.value ?? `c${idx + 1}`),
       label: String(c?.label ?? c?.text ?? c ?? `選択肢 ${idx + 1}`),
+      input: Boolean(c?.input),
     }));
     const replyEntries = p?.replyByChoice ?? p?.replies ?? {};
     const replyByChoice: ConsultDetail['replyByChoice'] = Object.fromEntries(
@@ -593,7 +594,7 @@ export function HomeContent() {
 
   const [consultAnswering, setConsultAnswering] = useState(false);
   const handleConsultDecide = useCallback(
-    async (choiceId: string) => {
+    async (choiceId: string, text?: string) => {
       if (!activeConsultId) return;
 
       // 1. ローカル保存
@@ -607,7 +608,7 @@ export function HomeContent() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ selectedChoiceId: choiceId }),
+          body: JSON.stringify({ selectedChoiceId: choiceId, text }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -616,6 +617,7 @@ export function HomeContent() {
               ? {
                   ...prev,
                   reply: data.reply,
+                  choices: data.choices ?? prev.choices,
                   systemAfter: [
                     ...(prev.systemAfter ?? []),
                     ...(data.trustDelta > 0 ? ['信頼度：↑'] : data.trustDelta < 0 ? ['信頼度：↓'] : []),

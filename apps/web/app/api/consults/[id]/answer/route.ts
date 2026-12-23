@@ -6,6 +6,7 @@ import { z } from "zod";
 import { putKV as putAny, listKV as listAny } from "@/lib/db/kv-server";
 import { KvUnauthenticatedError } from "@/lib/db/kv-server";
 import { getTrust, loadConsultCharacter } from "@/lib/consults/consult-character";
+import { PLAYER_CALL_CATEGORY, resolvePlayerCall } from "@repo/shared/logic/player-call";
 import { generateConsultReply } from "@/lib/gpt/call-gpt-for-consult";
 import {
   calcTrustDelta,
@@ -26,6 +27,8 @@ import { normalizeRelationPair } from "@/lib/data/relation-pair";
 
 const answerRequestSchema = z.object({
   selectedChoiceId: z.string(),
+  /** 自分で書いて答える選択肢のときの文 */
+  text: z.string().max(100).optional(),
 });
 
 export async function POST(
@@ -52,7 +55,7 @@ export async function POST(
     );
   }
 
-  const { selectedChoiceId } = parsed.data;
+  const { selectedChoiceId, text } = parsed.data;
 
   try {
     // consult event を取得
@@ -91,6 +94,10 @@ export async function POST(
 
     const traits = resident.traits ?? {};
     const { trust, tone: trustBandTone } = getTrust(resident);
+
+    if (consultPayload.category === PLAYER_CALL_CATEGORY) {
+      return await answerPlayerCall({ consultId, consultPayload, resident, selectedChoice, text, trustBandTone });
+    }
 
     // 判定基準は「選択肢定義の favorability」を正とする
     const selectedFavorability =
@@ -181,6 +188,48 @@ export async function POST(
     console.error("[Consult Answer API] Failed", error);
     return NextResponse.json({ error: "internal_error" }, { status: 500 });
   }
+}
+
+/** 呼び方の相談に答える。呼び方を住人に覚えさせ、信頼度は動かさない */
+async function answerPlayerCall(params: {
+  consultId: string;
+  consultPayload: any;
+  resident: any;
+  selectedChoice: { id: string; label: string };
+  text?: string;
+  trustBandTone: string;
+}) {
+  const { consultId, consultPayload, resident, selectedChoice, text, trustBandTone } = params;
+  const call = resolvePlayerCall(selectedChoice.id, consultPayload.suggestedCall, text);
+  if (call === undefined) return NextResponse.json({ error: "invalid_text" }, { status: 400 });
+
+  // 自分で書いた答えは、あとから見ても分かるように選択肢の文にも残す
+  const label = selectedChoice.id === "custom" ? `「${call}」って呼んでほしい` : selectedChoice.label;
+  const { reply } = await generateConsultReply({
+    character: await loadConsultCharacter(resident),
+    trustBandTone,
+    consultContent: consultPayload.content ?? "",
+    selectedChoiceLabel: label,
+    decidedCall: call,
+  });
+
+  const now = new Date().toISOString();
+  if (call) {
+    await putAny("residents", {
+      ...resident,
+      profile_notes: { ...(resident.profile_notes ?? {}), playerCall: call },
+      updated_at: now,
+    });
+  }
+  const choices = consultPayload.choices.map((c: any) => (c.id === selectedChoice.id ? { ...c, label } : c));
+  await putAny("events", {
+    id: consultId,
+    kind: "consult",
+    payload: { ...consultPayload, choices, selectedChoiceId: selectedChoice.id, reply, trustDelta: 0, answeredAt: now, systemAfter: [] },
+    updated_at: now,
+    deleted: false,
+  } as any);
+  return NextResponse.json({ reply, trustDelta: 0, choices });
 }
 
 /**

@@ -30,16 +30,24 @@ describe("相談のプロンプト", () => {
   const character = { name: "彩花", firstPerson: "私", traits: {}, notes: { about: "本心は笑ってごまかす" } };
 
   it("背景は本人に説明させず、答えられる質問で終わらせる", () => {
-    const { system, user } = buildThemePrompt({ character, trustBandTone: "好意的", material: { label: "虹", detail: "見逃した" } });
+    const { system, user } = buildThemePrompt({ character, trustBandTone: "好意的", material: { label: "虹", detail: "見逃した" }, now: "12月24日（冬）の夜" });
     expect(user).toContain("書き手だけが知っている背景。本人は口にしない");
     expect(user).toContain("一人称: 「私」");
+    expect(user).toContain("今: 12月24日（冬）の夜");
     expect(user).toContain("話の種: 虹\n見逃した");
     expect(system).toContain("管理人が答えられる質問を1つだけ");
     expect(system).toContain("名前では呼ばない");
   });
 
+  it("ほかの住人は、決めてある呼び方で呼ばせる", () => {
+    const { user } = buildThemePrompt({
+      character: { ...character, calls: [{ name: "志音", call: "志音" }] }, trustBandTone: "", material: { label: "x" }, now: "",
+    });
+    expect(user).toContain("必ずこの通りに呼ぶ）: 志音のことは「志音」");
+  });
+
   it("告白・別れの相談では、何を迷っているかを伝えさせる", () => {
-    const { system } = buildThemePrompt({ character, trustBandTone: "好意的", material: { label: "告白" }, isTransition: true });
+    const { system } = buildThemePrompt({ character, trustBandTone: "好意的", material: { label: "告白" }, isTransition: true, now: "" });
     expect(system).toContain("何を迷っているのかは、管理人に伝わるように言います");
   });
 

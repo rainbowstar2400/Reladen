@@ -5,11 +5,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { X, Check } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { PLAYER_CALL_MAX_LENGTH } from '@repo/shared/types/profile-notes'
 import { Button } from '@/components/ui/button'
 import { useConsultPresenceLock } from '@/lib/consults/use-consult-presence-lock'
 
 type Line = { speaker: string; text: string }
-type Choice = { id: string; label: string }
+/** input: 自分で書いて答える選択肢 */
+type Choice = { id: string; label: string; input?: boolean }
 
 export type ConsultDetail = {
   id: string
@@ -34,7 +36,7 @@ export function ConsultDetailPanelContent({
 }: {
   data: ConsultDetail
   /** 「回答する」押下で確定したときだけ呼ぶ（永続化は親側で） */
-  onDecide?: (choiceId: string) => void
+  onDecide?: (choiceId: string, text?: string) => void
   onClose?: () => void
   /** 回答処理中のローディング状態 */
   answering?: boolean
@@ -45,6 +47,10 @@ export function ConsultDetailPanelContent({
 
   // 一時選択（未確定）。クリックで何度でも変更可
   const [picked, setPicked] = useState<string | null>(null)
+  // 自分で書く答え
+  const [text, setText] = useState('')
+  const needsText = Boolean(data?.choices.find((c) => c.id === picked)?.input)
+  const incomplete = !picked || (needsText && !text.trim())
   // 確定済み選択（回答後に固定）。初期値は data.selectedChoiceId を反映
   const [committed, setCommitted] = useState<string | null>(data?.selectedChoiceId ?? null)
 
@@ -66,9 +72,9 @@ export function ConsultDetailPanelContent({
 
   // 「回答する」— picked を確定させ、保存フックを呼ぶ
   const decide = () => {
-    if (!picked || blockedByLock) return
+    if (!picked || incomplete || blockedByLock) return
     setCommitted(picked)      // ここで確定
-    onDecide?.(picked)        // ← 保存はこのタイミングだけ
+    onDecide?.(picked, needsText ? text.trim() : undefined) // ← 保存はこのタイミングだけ
   }
 
   // 強調・バッジ・返答は「確定済み」のみ対象
@@ -115,6 +121,32 @@ export function ConsultDetailPanelContent({
           {data.choices.map((c) => {
             const isCommitted = chosenForHighlight === c.id
             const isPicked = picked === c.id
+            // 自分で書く選択肢は、パネルの中に入力欄を置く。触れたら選んだことにする
+            if (c.input && !answered) {
+              return (
+                <label
+                  key={c.id}
+                  className={[
+                    'flex w-full items-center gap-2 rounded-md border border-slate-300/80 bg-white/40 px-3 py-1.5 text-sm text-slate-700 transition',
+                    blockedByLock ? 'cursor-not-allowed' : 'cursor-text hover:bg-white/55',
+                    isPicked ? 'ring-2 ring-ring' : '',
+                  ].join(' ')}
+                >
+                  <input
+                    type="text"
+                    aria-label="呼んでほしい呼び方"
+                    className="min-w-0 flex-1 border-0 border-b border-slate-400/70 bg-transparent px-1 py-0.5 text-slate-700 outline-none placeholder:text-slate-400"
+                    placeholder="自分で決める"
+                    maxLength={PLAYER_CALL_MAX_LENGTH}
+                    disabled={blockedByLock}
+                    value={text}
+                    onFocus={() => setPicked(c.id)}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                  <span className="shrink-0">{c.label}</span>
+                </label>
+              )
+            }
             return (
               <button
                 key={c.id}
@@ -149,7 +181,7 @@ export function ConsultDetailPanelContent({
           {/* 回答ボタン：未確定時のみ表示。未選択なら無効 */}
           {!answered && (
             <div className="flex justify-end pt-2">
-              <Button size="sm" disabled={!picked || blockedByLock || answering} onClick={decide}>
+              <Button size="sm" disabled={incomplete || blockedByLock || answering} onClick={decide}>
                 {answering ? '回答中…' : '回答する'}
               </Button>
             </div>
@@ -194,7 +226,7 @@ export default function ConsultDetailPanel({
   open: boolean
   data: ConsultDetail | null
   /** 「回答する」押下で確定したときだけ呼ぶ（永続化は親側で） */
-  onDecide?: (choiceId: string) => void
+  onDecide?: (choiceId: string, text?: string) => void
   answering?: boolean
 }) {
   const router = useRouter()

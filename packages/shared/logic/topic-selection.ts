@@ -1,6 +1,7 @@
 // packages/shared/logic/topic-selection.ts
 // 話題候補の生成とスコアリング
 
+import { getSeasonOfMonth } from "@repo/shared/logic/jst-time";
 import type {
   TopicCandidate,
   TopicSource,
@@ -317,11 +318,7 @@ function generateSmallTalkCandidates(
 /** 現在日付から季節を判定 */
 function getSeason(dateStr?: string): string {
   if (!dateStr) return "季節の話題";
-  const month = new Date(dateStr).getMonth() + 1; // 1-12
-  if (month >= 3 && month <= 5) return "春";
-  if (month >= 6 && month <= 8) return "夏";
-  if (month >= 9 && month <= 11) return "秋";
-  return "冬";
+  return getSeasonOfMonth(new Date(dateStr).getMonth() + 1);
 }
 
 function generateSeasonalCandidates(
