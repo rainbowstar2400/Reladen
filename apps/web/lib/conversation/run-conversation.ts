@@ -38,7 +38,7 @@ import { callGptForSituation } from "@/lib/gpt/call-gpt-for-situation";
 import { callGptForNickname } from "@/lib/gpt/call-gpt-for-nickname";
 import { shouldGenerateNickname, type NicknameGenerationInput, type NicknameTendency } from "@repo/shared/logic/nickname";
 import { DEFAULT_FEELING_SCORE } from "@repo/shared/types";
-import type { PromptInput, CharacterProfile } from "@repo/shared/gpt/prompts/conversation-prompt";
+import type { AbsentSpeaker, PromptInput, CharacterProfile } from "@repo/shared/gpt/prompts/conversation-prompt";
 import { newId } from "@/lib/newId";
 import { getJstParts } from "@repo/shared/logic/jst";
 import {
@@ -94,6 +94,8 @@ export type RunConversationArgs = {
   basicsById?: Map<string, string>;
   /** 住人ごとの、面識がある住人のID */
   acquaintances?: Record<string, string[]>;
+  /** 2人の知り合いの話し方（その人の言葉を伝えるとき用） */
+  absentSpeakers?: AbsentSpeaker[];
   /** 各キャラの最近の出来事（self_experience用） */
   recentEventsByCharacter?: Record<string, import("@repo/shared/types/conversation-generation").RecentEvent[]>;
   /** 現在の日付（seasonal用、例: "2026-03-18"） */
@@ -481,6 +483,29 @@ async function loadCharacterProfiles(
   }
 
   return { profiles: dict, nameMap, basicsById };
+}
+
+/** 会話の場にいない住人の話し方を読み込む。口調の抽出（LLM）はしない */
+async function loadAbsentSpeakers(ids: string[]): Promise<AbsentSpeaker[]> {
+  if (ids.length === 0) return [];
+  const rows = (await listActiveAny("residents")) as unknown as Array<Record<string, unknown>>;
+  const presetOf = async (id: unknown) =>
+    typeof id === "string" && id ? getAny<Record<string, unknown>>("presets", id) : null;
+  const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+
+  return Promise.all(
+    rows
+      .filter((r) => typeof r?.id === "string" && ids.includes(r.id) && text(r.name))
+      .map(async (r) => {
+        const [firstPerson, speech] = await Promise.all([presetOf(r.first_person), presetOf(r.speech_preset)]);
+        return {
+          name: String(r.name),
+          firstPerson: text(firstPerson?.label),
+          speech: [text(speech?.label), text(speech?.description)].filter(Boolean).join("。") || null,
+          sample: parseProfileNotes(r.profile_notes)?.lines?.usual ?? text(speech?.example),
+        };
+      }),
+  );
 }
 
 async function resolveThreadContext(
@@ -951,6 +976,7 @@ export async function runConversation(
     conversationType,
     nicknames: args.nicknames,
     consultEcho,
+    absentSpeakers: args.absentSpeakers,
     wish: args.wish ?? null,
   };
 
@@ -1397,6 +1423,15 @@ async function generateConversation(
     console.warn("[runConversationFromApi] Failed to load nicknames.", error);
   }
 
+  // 7.6) 話に出てくるかもしれない、2人の知り合いの話し方
+  let absentSpeakers: AbsentSpeaker[] = [];
+  try {
+    const known = new Set(Object.values(relationData?.acquaintances ?? {}).flat());
+    absentSpeakers = await loadAbsentSpeakers([...known].filter((id) => !participants.includes(id)));
+  } catch (error) {
+    console.warn("[runConversationFromApi] Failed to load absent speakers.", error);
+  }
+
   // 8) シチュエーション生成（GPT）
   let situation: string | undefined;
   if (wish) {
@@ -1438,6 +1473,7 @@ async function generateConversation(
     nameMap,
     basicsById,
     acquaintances: relationData?.acquaintances,
+    absentSpeakers,
     recentEventsByCharacter: {
       [participants[0]]: eventsA,
       [participants[1]]: eventsB,
