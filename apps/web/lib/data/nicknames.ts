@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Nickname } from '@/types'; 
-import { listLocal, putLocal, markDeleted } from '@/lib/db-local';
+import { listLocal, putLocal } from '@/lib/db-local';
 import { newId } from '@/lib/newId';
 
 const KEY = ['nicknames'];

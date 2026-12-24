@@ -19,7 +19,7 @@ import { useUpsertResident, useResidents } from '@/lib/data/residents';
 import { useMemo, useState, useEffect } from 'react';
 import { QUESTIONS, calculateMbti, type Answer } from '@/lib/mbti';
 import { useRouter } from 'next/navigation';
-import { BaseSleepProfile, SleepProfile } from '../../../../packages/shared/logic/schedule';
+import { SleepProfile } from '../../../../packages/shared/logic/schedule';
 import { ClickableRatingBox } from '@/components/ui/clickable-rating-box';
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea';
@@ -32,7 +32,6 @@ import { relationTypeEnum } from '@/lib/drizzle/schema';
 import { useFormDirty } from '@/components/providers/FormDirtyProvider';
 import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
-import { Loader2 } from 'lucide-react';
 import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
 import { ABOUT_MAX_LENGTH, LINE_SITUATIONS, MAX_PEOPLE, NOTE_MAX_LENGTH, PLAYER_CALL_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
