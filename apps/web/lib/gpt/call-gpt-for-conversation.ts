@@ -3,6 +3,7 @@
 
 import OpenAI from "openai";
 import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
+import type { ReasoningEffort } from "openai/resources/shared";
 import { CONVERSATION_TAGS, conversationOutputSchema, type ConversationOutput } from "@repo/shared/types/conversation-generation";
 import { conversationResponseSchema } from "@repo/shared/gpt/schemas/conversation-output";
 import {
@@ -20,6 +21,17 @@ import { env } from "@/env";
 import { CONVERSATION_CLIENT_OPTIONS } from "@/lib/gpt/client-options";
 
 const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, ...CONVERSATION_CLIENT_OPTIONS });
+
+/**
+ * 会話を書くモデル。指示（conversation-prompt.ts）は、このモデルに合わせて書いてある。
+ * effort を省くと推論ありになり、temperature を受け付けず 400 を返す。
+ * （SDK の型定義がまだ "none" を含まないためキャストしている）
+ */
+const CONVERSATION_MODEL_PARAMS = {
+  model: "gpt-6.1-terra",
+  reasoning: { effort: "none" as unknown as ReasoningEffort },
+  temperature: 0.8,
+};
 
 const MAX_RETRY_COUNT = 1;
 
@@ -169,8 +181,7 @@ async function requestConversationOutput(
   ctx: { threadId: string; participants: [string, string] },
 ): Promise<ConversationOutput> {
   const res = await client.responses.create({
-    model: "gpt-5.1",
-    temperature: 0.8,
+    ...CONVERSATION_MODEL_PARAMS,
     input: [
       {
         role: "system",

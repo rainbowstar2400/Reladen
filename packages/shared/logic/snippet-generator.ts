@@ -32,6 +32,7 @@ export const SITUATIONS = [
   "同じ本を手に取ろうとした",
   "同じメニューを注文した",
   "休憩中に目が合った",
+  "同じバスを待っていた",
 ] as const;
 
 export const MODIFIERS = [
@@ -40,19 +41,17 @@ export const MODIFIERS = [
   "いつもの",
   "朝早くに",
   "夕方に",
-  "帰り道で",
+  "帰り道に",
   "買い物中に",
   "散歩中に",
-  "ふと",
-  "何気なく",
 ] as const;
 
 // ---------------------------------------------------------------------------
 // 場所×状況の相性ルール
 // ---------------------------------------------------------------------------
 
-/** 場所ごとに有効な状況のインデックス。未定義の場所はすべての状況を許容 */
-const PLACE_SITUATION_COMPAT: Partial<Record<string, number[]>> = {
+/** 場所ごとに有効な状況のインデックス。決め忘れると変な文ができるので、すべての場所に書く */
+const PLACE_SITUATION_COMPAT: Record<(typeof PLACES)[number], number[]> = {
   "商店街":     [0, 3, 4, 5, 8, 11],
   "駅前":       [0, 10, 11, 14],
   "コンビニ":    [0, 4, 5, 8],
@@ -61,12 +60,13 @@ const PLACE_SITUATION_COMPAT: Partial<Record<string, number[]>> = {
   "図書館":     [1, 3, 12, 14],
   "スーパー":    [0, 3, 4, 5, 8],
   "川沿い":      [0, 6, 7, 14],
-  "バス停":      [0, 10, 11],
+  "バス停":      [0, 15],
   "本屋":       [0, 3, 12],
   "パン屋":      [0, 4, 5, 13],
   "花屋の前":    [0, 3, 8, 11],
+  "階段の踊り場": [0, 2, 8, 9, 14],
   "自販機の前":   [0, 8, 14],
-  "ベンチ":      [0, 6, 7, 14],
+  "ベンチ":      [1, 14],
 };
 
 // ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ const PLACE_SITUATION_COMPAT: Partial<Record<string, number[]>> = {
 
 /** 状況キーワードからソースを推定 */
 function inferSource(situation: string): SnippetSource {
-  if (situation.includes("雨宿り") || situation.includes("信号") || situation.includes("電車")) {
+  if (situation.includes("雨宿り") || situation.includes("信号") || situation.includes("電車") || situation.includes("バス")) {
     return "environment";
   }
   if (situation.includes("偶然") || situation.includes("同時") || situation.includes("同じ")) {
@@ -137,14 +137,7 @@ export function generateSnippet(
   const modifier = pickRandom(MODIFIERS);
 
   // 場所に適合する状況を選ぶ
-  const compatIndexes = PLACE_SITUATION_COMPAT[place];
-  let situation: string;
-  if (compatIndexes && compatIndexes.length > 0) {
-    const idx = pickRandom(compatIndexes);
-    situation = SITUATIONS[idx] ?? pickRandom(SITUATIONS);
-  } else {
-    situation = pickRandom(SITUATIONS);
-  }
+  const situation = SITUATIONS[pickRandom(PLACE_SITUATION_COMPAT[place])];
 
   const source = inferSource(situation);
   const text = `${modifier}${place}で${situation}`;

@@ -56,14 +56,19 @@ function createInput(): PromptInput {
 
 describe("conversation-prompt", () => {
   it("system prompt に 長さをそろえない / 40文字上限の指示を含む", () => {
-    expect(systemPromptConversation).toContain("長さはそろえず");
-    expect(systemPromptConversation).toContain("40文字");
+    expect(systemPromptConversation).toContain("各発話は40文字を超えない。長さは話の中身で決め、そろえない");
   });
 
-  it("user prompt に定量指示とシチュエーション設定を含む", () => {
+  it("相づちや短い返事を、回数のノルマにしない", () => {
+    expect(systemPromptConversation).toContain("相づちや聞き返し、言いよどみは、程よく入れる");
+    const prompt = buildUserPrompt(createInput());
+    expect(prompt).not.toMatch(/\d回(以上|まで)|少なくとも\d/);
+  });
+
+  it("user prompt に会話のつながりの指示とシチュエーション設定を含む", () => {
     const prompt = buildUserPrompt(createInput());
 
-    expect(prompt).toContain("1発話は40文字を超えないこと。長さをそろえない");
+    expect(prompt).toContain("話の流れが自然につながることを、いちばん優先する");
     expect(prompt).toContain("話題が一段落したら自然に終える");
     expect(prompt).toContain("シチュエーション: 昼休みの廊下で同時に足を止め、目が合った");
   });

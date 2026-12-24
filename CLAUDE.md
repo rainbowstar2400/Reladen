@@ -13,7 +13,7 @@ Reladen は、AI キャラクター（住人）たちが自律的に会話・感
 | バックエンド | Supabase (PostgreSQL + Auth) |
 | ORM | Drizzle ORM |
 | 状態管理 | TanStack React Query |
-| LLM | OpenAI GPT-5.1 (会話生成) / gpt-6-luna (補助) |
+| LLM | OpenAI gpt-6.1-terra (会話生成) / gpt-6-luna (補助) |
 | ローカルDB | IndexedDB (idb) / Tauri KV (desktop) |
 | デスクトップ | Tauri (Rust) |
 | ホスティング | Vercel |
@@ -83,7 +83,7 @@ pnpm tauri:dev        # デスクトップアプリ開発
 1. スケジューリング (15分インターバル / 目標1時間サーバーサイド)
 2. 話題選定 (9種ソース)
 3. 会話構造決定
-4. LLM 生成 (GPT-5.1)
+4. LLM 生成 (gpt-6.1-terra)
 5. バリデーション
 6. 感情評価 (gpt-6-luna)
 7. DB 永続化
@@ -107,7 +107,7 @@ pnpm tauri:dev        # デスクトップアプリ開発
 - **型安全**: Zod でスキーマ定義 → TypeScript 型を導出する。`any` は使わない
 - **DRY**: 同じロジックは `packages/shared/logic` または `lib/services` に切り出す
 - **オフラインファースト**: UI ロジックは IndexedDB を主ソースとして扱い、Supabase は同期先
-- **LLM コスト**: 補助タスクは gpt-6-luna、主要生成のみ GPT-5.1 を使う
+- **LLM コスト**: 補助タスクは gpt-6-luna、主要生成のみ gpt-6.1-terra を使う
 - **RLS**: Supabase の全テーブルに `owner_id = auth.uid()` ポリシーが適用される。バイパスしない
   - 定義 SQL: `apps/web/drizzle/0019_rebuild_owner_rls_policies.sql`
   - 現在は手動で Supabase SQL Editor から適用する運用。変更時は SQL を更新 → PR → マージ後に手動実行
