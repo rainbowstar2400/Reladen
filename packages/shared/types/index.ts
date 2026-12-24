@@ -48,6 +48,9 @@ export const residentSchema = baseEntitySchema.extend({
   name: z.string().min(1),
   mbti: MbtiEnum.optional(),
 
+  // よみがな。検索と名前順の並び替えに使う
+  yomigana: z.string().nullable().optional(),
+
   // 5つの性格スライダーは 1〜5（未設定はデフォルト3）
   traits: z.object({
     sociability: z.number().int().min(1).max(5).default(3), // 社交性

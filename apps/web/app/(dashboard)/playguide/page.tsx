@@ -264,6 +264,10 @@ export default function PlayguidePage() {
                                 <ul className="list-disc pl-5 space-y-2 text-sm text-muted-foreground">
                                     <li><span className="font-medium text-foreground">名前・性別・年齢</span></li>
                                     <li>
+                                        <span className="font-medium text-foreground">よみがな</span>
+                                        <p className="text-xs mt-0.5 opacity-80">登録しておくと、よみがなでも住人を探せます。名前順は五十音順に並びます。</p>
+                                    </li>
+                                    <li>
                                         <span className="font-medium text-foreground">誕生日</span>
                                         <p className="text-xs mt-0.5 opacity-80">誕生日を登録しておくと、その日に他の住人が祝ってくれます。</p>
                                     </li>

@@ -86,7 +86,7 @@ export function WishContent() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const options = residents.map((r) => ({ id: r.id, name: r.name ?? '住人' }));
+  const options = residents.map((r) => ({ id: r.id, name: r.name ?? '住人', yomigana: r.yomigana }));
   const waiting = wishes.some((w) => wishOutcome(w, now) === 'waiting');
   const usedToday = hasWishedToday(wishes, now, dayRollover);
   const [first, second] = picked;

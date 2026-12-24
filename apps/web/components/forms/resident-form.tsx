@@ -52,6 +52,8 @@ const MANUAL_INPUT_KEY = '--manual--';
 const residentFormSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().min(1, '名前は必須です'),
+  // 検索と名前順の並び替えに使う
+  yomigana: z.string(),
   mbti: z.string().optional().nullable(),
   traits: z.object({
     sociability: z.number().int().min(1).max(5),
@@ -329,6 +331,7 @@ export function ResidentForm({
       return {
         ...formDefaultValues,
         name: formDefaultValues?.name ?? '',
+        yomigana: formDefaultValues?.yomigana ?? '',
         mbti: formDefaultValues?.mbti ?? undefined,
         traits: traitsObj,
 
@@ -625,6 +628,8 @@ export function ResidentForm({
     const payload: Partial<Resident> = {
       id: values.id,
       name: values.name,
+      // 消したことも保存するため、空なら null を送る
+      yomigana: values.yomigana.trim() || null,
       mbti: normalizedMbti,
       traits: values.traits,
 
@@ -674,6 +679,7 @@ export function ResidentForm({
       ...values,
       id: saved.id,
       name: saved.name,
+      yomigana: saved.yomigana ?? '',
       mbti: saved.mbti ?? '',
       traits: saved.traits ?? { ...DEFAULT_TRAITS },
 
@@ -769,6 +775,20 @@ export function ResidentForm({
                   <Input placeholder="例：アカリ" {...field} />
                 </FormControl>
                 <FormMessage>{form.formState.errors.name?.message as string}</FormMessage>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="yomigana"
+            render={({ field }) => (
+              <FormItem className="space-y-2">
+                <FormLabel>よみがな</FormLabel>
+                <FormControl>
+                  <Input placeholder="例：あかり" {...field} />
+                </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />
