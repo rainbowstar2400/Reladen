@@ -2,9 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Preset as PresetType, PresetCategory as PresetCategoryType } from '@/types';
-import { listLocal, putLocal, getLocal, markDeleted, removeLocal } from '@/lib/db-local';
+import { bulkUpsertIfNewer, listLocal, putLocal, getLocal, markDeleted, removeLocal } from '@/lib/db-local';
 import { newId } from '@/lib/newId';
 import { supabaseClient } from '@/lib/db-cloud/supabase';
+import { normalizePulledRow } from '@/lib/sync/pull-normalizer';
 
 export type Preset = PresetType;
 export type PresetCategory = PresetCategoryType;
@@ -246,6 +247,20 @@ function findUserOwnedPresetByTemplate(
   );
 }
 
+/**
+ * クラウドにあるプリセットを、先に端末へ取り込む。
+ * 初めて開いた端末では同期が終わる前に初期プリセットを作り始めるため、
+ * 取り込まずに進むと、すでにあるものと同じ名前のものをもう1組作ってしまう。
+ */
+async function pullCloudPresets(userId: string) {
+  const sb = supabaseClient;
+  if (!sb) return;
+  const { data, error } = await sb.from('presets').select('*').eq('owner_id', userId);
+  if (error) throw new Error(`クラウドのプリセットを読めませんでした: ${error.message}`);
+  const rows = (data ?? []).map((row) => normalizePulledRow('presets', row) as Preset);
+  if (rows.length > 0) await bulkUpsertIfNewer('presets', rows);
+}
+
 async function runPresetBootstrap() {
   const allPresets = (await listLocal('presets')) as Preset[];
   const activePresets = allPresets.filter((preset) => !preset.deleted);
@@ -333,6 +348,7 @@ export async function ensureUserPresetBootstrap(userId: string) {
 
   const task = (async () => {
     if (hasBootstrapMarker(userId)) return;
+    await pullCloudPresets(userId);
     await runPresetBootstrap();
     setBootstrapMarker(userId);
   })().finally(() => {
@@ -346,7 +362,12 @@ export async function ensureUserPresetBootstrap(userId: string) {
 async function ensureCurrentUserPresetBootstrap(): Promise<string | null> {
   const userId = await resolveCurrentUserId();
   if (!userId) return null;
-  await ensureUserPresetBootstrap(userId);
+  try {
+    await ensureUserPresetBootstrap(userId);
+  } catch (error) {
+    // クラウドを読めないだけなら、端末にあるもので続ける。同期が終わると一覧が読み直され、そこでやり直す
+    console.warn('[PresetBootstrap] 初期プリセットの準備を見送りました', error);
+  }
   return userId;
 }
 
