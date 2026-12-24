@@ -4,7 +4,7 @@
 
 import type { ProfileNotes } from "@repo/shared/types/profile-notes";
 import { formatCharacterLines } from "@repo/shared/gpt/prompts/character-lines";
-import { formatSpeechProfileLines } from "@repo/shared/gpt/prompts/speech-profile-lines";
+import { formatSpeechProfileLines, SPEECH_SAMPLE_PHRASE } from "@repo/shared/gpt/prompts/speech-profile-lines";
 import type { ConsultEcho } from "@repo/shared/logic/consult-echo";
 import type {
   SpeechProfile,
@@ -49,6 +49,16 @@ export type NicknameInfo = {
   bCallsA?: string | null;
 };
 
+/** 会話の場にいない住人の話し方。その人の言葉を伝えるときに使う */
+export type AbsentSpeaker = {
+  name: string;
+  firstPerson?: string | null;
+  /** 口調の名前と説明 */
+  speech?: string | null;
+  /** 「今日はいい感じ」を、その人が言うと */
+  sample?: string | null;
+};
+
 /** プロンプト構築の全入力 */
 export type PromptInput = {
   characters: [CharacterProfile, CharacterProfile];
@@ -76,6 +86,8 @@ export type PromptInput = {
   nicknames?: NicknameInfo;
   /** プレイヤーが答えた相談。その後の様子としてこの会話に反映する */
   consultEcho?: ConsultEcho | null;
+  /** 2人の知り合いの話し方。材料に名前が出てくる人の分だけ載せる */
+  absentSpeakers?: AbsentSpeaker[];
   /** 願い事が起きた会話 */
   wish?: { text: string; firstMeeting: boolean } | null;
 };
@@ -485,6 +497,21 @@ export function buildUserPrompt(input: PromptInput): string {
   }
 
   // ====================================================================
+  // 【ここにいない人の話し方】（材料に名前が出てくる人だけ）
+  // 渡さないと、その人の言葉まで話し手の口調になる（例: やわらかく話す人の返事が「いいぞって」）
+  // ====================================================================
+  const material = sections.join("\n");
+  const absentSpeakers = (input.absentSpeakers ?? []).filter((p) => material.includes(p.name));
+  if (absentSpeakers.length > 0) {
+    const absentLines = absentSpeakers.map((p) => `- ${p.name}: ${[
+      p.firstPerson ? `一人称「${p.firstPerson}」` : null,
+      p.speech,
+      p.sample ? `「${SPEECH_SAMPLE_PHRASE}」を、この人が言うと「${p.sample}」` : null,
+    ].filter(Boolean).join(" / ")}`);
+    sections.push(`【ここにいない人の話し方】（その人の言葉を伝えるときのためのもの。無理に話へ出さない）\n${absentLines.join("\n")}`);
+  }
+
+  // ====================================================================
   // 【生成ルール（厳守）】— プロンプト末尾で再強調（recency bias 活用）
   // ====================================================================
   // 回数のノルマは書かない。新しいモデルは律儀に全部こなし、掛け合いを並べたような会話になる
@@ -506,6 +533,10 @@ export function buildUserPrompt(input: PromptInput): string {
 
   if ([charA, charB].some((c) => c.notes?.about || c.notes?.people?.length) || relation.about) {
     rules.push("- 「この人について」「この2人について」「〜から見た〜」は、その人を正しく描くための背景。本人が口にしないことや、相手が知らないことも含む。説明するようにセリフへ書かず、言葉の選び方・ためらい・反応に出す。触れる必要がなければ触れない");
+  }
+
+  if (absentSpeakers.length > 0) {
+    rules.push("- ここにいない人の言葉を「〜って」とそのまま伝えるときは、話している人の口調に変えず、【ここにいない人の話し方】に合わせる。「来るって言ってた」のように、中身だけ伝えてもよい");
   }
 
   // ニックネームルール

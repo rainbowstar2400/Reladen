@@ -514,6 +514,42 @@ describe("run-conversation", () => {
     expect(mocks.persistConversation).toHaveBeenCalledWith(expect.objectContaining({ consultEchoId: CONSULT_ID }));
   });
 
+  it("2人の知り合いの話し方を渡し、知らない住人の分は渡さない", async () => {
+    const KNOWN_ID = "99999999-9999-4999-8999-999999999999";
+    const STRANGER_ID = "88888888-8888-4888-8888-888888888888";
+    const fallbackListKV = mocks.listKV.getMockImplementation();
+    const fallbackGetKV = mocks.getKV.getMockImplementation();
+    mocks.listKV.mockImplementation(async (table: string) => {
+      const rows = fallbackListKV ? await fallbackListKV(table) : [];
+      if (table === "residents") {
+        return [
+          ...rows,
+          { id: KNOWN_ID, name: "ハル", first_person: "fp", speech_preset: "sp" },
+          { id: STRANGER_ID, name: "ナツ", first_person: "fp", speech_preset: "sp" },
+        ];
+      }
+      if (table === "relations") {
+        return [
+          ...rows,
+          { id: "r1", a_id: KNOWN_ID, b_id: A_ID, type: "friend" },
+          { id: "r2", a_id: STRANGER_ID, b_id: A_ID, type: "none" },
+        ];
+      }
+      return rows;
+    });
+    mocks.getKV.mockImplementation(async (table: string, id: string) => {
+      if (table === "presets" && id === "fp") return { id, label: "僕" };
+      if (table === "presets" && id === "sp") return { id, label: "やわらかい", description: "「〜だね」", example: "いい感じだね" };
+      return fallbackGetKV ? fallbackGetKV(table, id) : null;
+    });
+
+    await runConversationFromApi({ participants: [A_ID, B_ID] });
+
+    expect(mocks.callGptForConversation.mock.calls[0][0].absentSpeakers).toEqual([
+      { name: "ハル", firstPerson: "僕", speech: "やわらかい。「〜だね」", sample: "いい感じだね" },
+    ]);
+  });
+
   it("職業はプリセット ID ではなく職業名で AI に渡す", async () => {
     const BAKER_ID = "99999999-9999-4999-8999-999999999999";
     const MISSING_ID = "88888888-8888-4888-8888-888888888888";

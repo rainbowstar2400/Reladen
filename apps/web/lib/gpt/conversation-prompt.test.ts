@@ -59,6 +59,21 @@ describe("conversation-prompt", () => {
     expect(systemPromptConversation).toContain("各発話は40文字を超えない。長さは話の中身で決め、そろえない");
   });
 
+  it("ここにいない人の話し方は、材料に名前が出てくる人の分だけ渡す", () => {
+    const input = createInput();
+    input.absentSpeakers = [
+      { name: "ハル", firstPerson: "僕", speech: "やわらかい", sample: "今日、いい感じだね" },
+      { name: "ナツ", firstPerson: "俺", speech: "荒い" },
+    ];
+    expect(buildUserPrompt(input)).not.toContain("ここにいない人");
+
+    input.topic = { source: "third_party", label: "ハルの近況" };
+    const prompt = buildUserPrompt(input);
+    expect(prompt).toContain("- ハル: 一人称「僕」 / やわらかい / 「今日はいい感じ」を、この人が言うと「今日、いい感じだね」");
+    expect(prompt).toContain("話している人の口調に変えず");
+    expect(prompt).not.toContain("ナツ");
+  });
+
   it("相づちや短い返事を、回数のノルマにしない", () => {
     expect(systemPromptConversation).toContain("相づちや聞き返し、言いよどみは、程よく入れる");
     const prompt = buildUserPrompt(createInput());
