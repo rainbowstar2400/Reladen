@@ -369,7 +369,7 @@ const RESIDENTS_ALLOWED = new Set([
   'id', 'name', 'updated_at', 'deleted', 'owner_id',
   'mbti', 'traits', 'speech_preset', 'gender', 'age',
   'birthday', 'occupation', 'first_person', 'interests', 'sleep_profile',
-  'trust_to_player', 'nickname_tendency', 'profile_notes'
+  'trust_to_player', 'nickname_tendency', 'profile_notes', 'yomigana'
 ]);
 
 // relations の許可カラム

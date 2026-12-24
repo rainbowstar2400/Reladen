@@ -851,7 +851,7 @@ describe('POST /api/sync/[table]', () => {
     expect(mocks.upsert.mock.calls[0][0][0].family_sub_type).toBe('sister');
   });
 
-  it('同期許可列: residents.profile_notes を profile_notes として upsert する', async () => {
+  it('同期許可列: residents.profile_notes と yomigana を upsert する', async () => {
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
 
@@ -862,6 +862,7 @@ describe('POST /api/sync/[table]', () => {
             id: '10101010-1010-4101-8101-101010101010',
             name: 'Alice',
             profile_notes: { about: 'x' },
+            yomigana: 'ありす',
             updated_at: '2026-03-15T00:00:00.000Z',
             deleted: false,
           },
@@ -875,6 +876,7 @@ describe('POST /api/sync/[table]', () => {
     expect(res.status).toBe(200);
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
     expect(mocks.upsert.mock.calls[0][0][0].profile_notes).toEqual({ about: 'x' });
+    expect(mocks.upsert.mock.calls[0][0][0].yomigana).toBe('ありす');
   });
 
   it('同期許可列: relations.about を about として upsert する', async () => {

@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => ({
   getLocal: vi.fn(),
   markDeleted: vi.fn(),
   removeLocal: vi.fn(),
+  bulkUpsertIfNewer: vi.fn(),
   newId: vi.fn(),
   getSession: vi.fn(),
+  selectCloudPresets: vi.fn(),
 }));
 
 vi.mock('@/lib/db-local', () => ({
@@ -16,6 +18,7 @@ vi.mock('@/lib/db-local', () => ({
   getLocal: mocks.getLocal,
   markDeleted: mocks.markDeleted,
   removeLocal: mocks.removeLocal,
+  bulkUpsertIfNewer: mocks.bulkUpsertIfNewer,
 }));
 
 vi.mock('@/lib/newId', () => ({
@@ -27,6 +30,11 @@ vi.mock('@/lib/db-cloud/supabase', () => ({
     auth: {
       getSession: mocks.getSession,
     },
+    from: (table: string) => ({
+      select: () => ({
+        eq: (column: string, value: string) => mocks.selectCloudPresets(table, column, value),
+      }),
+    }),
   },
 }));
 
@@ -63,6 +71,7 @@ describe('ensureUserPresetBootstrap', () => {
       data: { session: { user: { id: USER_ID } } },
       error: null,
     });
+    mocks.selectCloudPresets.mockResolvedValue({ data: [], error: null });
 
     let seq = 0;
     mocks.newId.mockImplementation(() => {
@@ -176,6 +185,52 @@ describe('ensureUserPresetBootstrap', () => {
     expect(residents[0].speech_preset).toBe(copied?.id);
     expect(presets.some((preset) => preset.id === legacyId)).toBe(false);
     expect(mocks.removeLocal).toHaveBeenCalledWith('presets', legacyId);
+  });
+
+  describe('同期が終わる前の、まっさらな端末で開いたとき', () => {
+    let presets: Array<Record<string, any>>;
+
+    beforeEach(() => {
+      presets = [];
+      mocks.listLocal.mockImplementation(async (table: string) => (table === 'presets' ? presets : []));
+      mocks.putLocal.mockImplementation(async (table: string, value: any) => {
+        if (table === 'presets') presets.push(value);
+        return value;
+      });
+      mocks.bulkUpsertIfNewer.mockImplementation(async (table: string, rows: any[]) => {
+        if (table === 'presets') presets.push(...rows);
+      });
+    });
+
+    it('クラウドに初期プリセットがあれば、それを使い、同じ名前のものを作らない', async () => {
+      const cloudRows = DEFAULT_PRESETS.map((preset, index) => ({
+        id: `33333333-3333-4333-8333-${String(index).padStart(12, '0')}`,
+        category: preset.category,
+        label: preset.label,
+        is_managed: true,
+        owner_id: USER_ID,
+        updated_at: '2026-03-26T11:02:02.910Z',
+        deleted: false,
+      }));
+      mocks.selectCloudPresets.mockResolvedValue({ data: cloudRows, error: null });
+
+      await ensureUserPresetBootstrap(USER_ID);
+
+      expect(mocks.selectCloudPresets).toHaveBeenCalledWith('presets', 'owner_id', USER_ID);
+      expect(mocks.putLocal).not.toHaveBeenCalled();
+      expect(presets.map((preset) => preset.id)).toEqual(cloudRows.map((row) => row.id));
+      expect(presets[0].isManaged).toBe(true);
+    });
+
+    it('クラウドを読めなければ作らず、次の機会にやり直す', async () => {
+      mocks.selectCloudPresets.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } });
+
+      await expect(ensureUserPresetBootstrap(USER_ID)).rejects.toThrow('Failed to fetch');
+      expect(mocks.putLocal).not.toHaveBeenCalled();
+
+      await ensureUserPresetBootstrap(USER_ID);
+      expect(presets).toHaveLength(DEFAULT_PRESETS.length);
+    });
   });
 });
 

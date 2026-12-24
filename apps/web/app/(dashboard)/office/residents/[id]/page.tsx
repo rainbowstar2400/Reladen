@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useResident, useDeleteResident, useResidents } from '@/lib/data/residents';
-import { usePresets, type Preset } from '@/lib/data/presets';
+import { usePresets } from '@/lib/data/presets';
 import { useRelations } from '@/lib/data/relations';
 import { useFeelings } from '@/lib/data/feelings';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

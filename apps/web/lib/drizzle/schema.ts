@@ -53,6 +53,7 @@ export const presets = pgTable('presets', {
 export const residents = pgTable('residents', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
+  yomigana: text('yomigana'), // 検索と名前順の並び替えに使う
   mbti: text('mbti'),
   traits: jsonb('traits'),
   trustToPlayer: integer('trust_to_player').notNull().default(50),

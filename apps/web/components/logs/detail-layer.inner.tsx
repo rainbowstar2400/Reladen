@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import LogDetailPanel, { LogDetail } from '@/components/logs/log-detail-panel';
 import { fetchEventById } from '@/lib/data/notifications';
 import type { EventLogStrict } from '@repo/shared/types/conversation';
-import { replaceResidentIds, useResidentNameMap } from '@/lib/data/residents';
+import { useResidentNameMap } from '@/lib/data/residents';
 import { parseSystemLine, translateImpressionLabel } from '@/lib/utils/parse-system-line';
 
 /** 会話ペイロード（Union回避用の厳密な型） */

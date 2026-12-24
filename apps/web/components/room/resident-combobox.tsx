@@ -2,10 +2,11 @@
 
 import React, { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { compareResidentName, matchesResidentName } from '@repo/shared/logic/resident-name';
 
-export type ResidentOption = { id: string; name: string };
+export type ResidentOption = { id: string; name: string; yomigana?: string | null };
 
-/** 名前で絞り込める住人の選択欄 */
+/** 名前かよみがなで絞り込める住人の選択欄 */
 export function ResidentCombobox({
   label,
   options,
@@ -26,10 +27,9 @@ export function ResidentCombobox({
   const [active, setActive] = useState(0);
 
   const selectedName = options.find((o) => o.id === value)?.name ?? '';
-  const term = (query ?? '').trim();
   const matches = options
-    .filter((o) => o.name.includes(term))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ja-JP'));
+    .filter((o) => matchesResidentName(o, query ?? ''))
+    .sort(compareResidentName);
 
   const show = () => {
     setActive(0);

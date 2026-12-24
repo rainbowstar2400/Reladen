@@ -19,7 +19,7 @@ import { useUpsertResident, useResidents } from '@/lib/data/residents';
 import { useMemo, useState, useEffect } from 'react';
 import { QUESTIONS, calculateMbti, type Answer } from '@/lib/mbti';
 import { useRouter } from 'next/navigation';
-import { BaseSleepProfile, SleepProfile } from '../../../../packages/shared/logic/schedule';
+import { SleepProfile } from '../../../../packages/shared/logic/schedule';
 import { ClickableRatingBox } from '@/components/ui/clickable-rating-box';
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea';
@@ -32,7 +32,7 @@ import { relationTypeEnum } from '@/lib/drizzle/schema';
 import { useFormDirty } from '@/components/providers/FormDirtyProvider';
 import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
-import { Loader2 } from 'lucide-react';
+import { toHiragana } from '@repo/shared/logic/resident-name';
 import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
 import { ABOUT_MAX_LENGTH, LINE_SITUATIONS, MAX_PEOPLE, NOTE_MAX_LENGTH, PLAYER_CALL_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
@@ -53,6 +53,8 @@ const MANUAL_INPUT_KEY = '--manual--';
 const residentFormSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().min(1, '名前は必須です'),
+  // 検索と名前順の並び替えに使う
+  yomigana: z.string(),
   mbti: z.string().optional().nullable(),
   traits: z.object({
     sociability: z.number().int().min(1).max(5),
@@ -330,6 +332,7 @@ export function ResidentForm({
       return {
         ...formDefaultValues,
         name: formDefaultValues?.name ?? '',
+        yomigana: formDefaultValues?.yomigana ?? '',
         mbti: formDefaultValues?.mbti ?? undefined,
         traits: traitsObj,
 
@@ -626,6 +629,8 @@ export function ResidentForm({
     const payload: Partial<Resident> = {
       id: values.id,
       name: values.name,
+      // ひらがなに揃えて保存する。消したことも保存するため、空なら null を送る
+      yomigana: toHiragana(values.yomigana).trim() || null,
       mbti: normalizedMbti,
       traits: values.traits,
 
@@ -675,6 +680,7 @@ export function ResidentForm({
       ...values,
       id: saved.id,
       name: saved.name,
+      yomigana: saved.yomigana ?? '',
       mbti: saved.mbti ?? '',
       traits: saved.traits ?? { ...DEFAULT_TRAITS },
 
@@ -770,6 +776,20 @@ export function ResidentForm({
                   <Input placeholder="例：アカリ" {...field} />
                 </FormControl>
                 <FormMessage>{form.formState.errors.name?.message as string}</FormMessage>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="yomigana"
+            render={({ field }) => (
+              <FormItem className="space-y-2">
+                <FormLabel>よみがな</FormLabel>
+                <FormControl>
+                  <Input placeholder="例：あかり" {...field} />
+                </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />

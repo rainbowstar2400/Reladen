@@ -10,6 +10,7 @@ import type { EventLogStrict } from '@repo/shared/types/conversation';
 import { replaceResidentIds, useResidentNameMap, useResidents } from '@/lib/data/residents';
 import { useWorldWeather } from '@/lib/data/use-world-weather';
 import type { WeatherKind } from '@repo/shared/types';
+import { compareResidentName, matchesResidentName } from '@repo/shared/logic/resident-name';
 import { listLocal } from '@/lib/db-local';
 import { useFeelings } from '@/lib/data/feelings';
 import { GlassPanel } from '@/components/ui-demo/glass-panel';
@@ -62,6 +63,7 @@ const SITUATION_TONE_MAP: Record<Situation, string> = {
 type ResidentStatusItem = {
   id: string;
   name: string;
+  yomigana?: string | null;
   tone: string;
   trustToPlayer?: number;
 };
@@ -171,22 +173,19 @@ export function HomeContent() {
         tone: SITUATION_TONE_MAP[situation],
         id: r.id,
         name: r.name ?? '住人',
+        yomigana: r.yomigana,
         trustToPlayer: r.trustToPlayer ?? 0,
       };
     });
   }, [residents, nowMinute]);
   const filteredResidentStatusList = useMemo(() => {
-    const term = searchTerm.trim();
-    let list = residentStatusList;
-    if (term) {
-      list = list.filter((item) => item.name.includes(term));
-    }
+    let list = residentStatusList.filter((item) => matchesResidentName(item, searchTerm));
     if (sortKey === 'trust') {
       list = [...list].sort(
         (a, b) => (b.trustToPlayer ?? 0) - (a.trustToPlayer ?? 0)
       );
     } else {
-      list = [...list].sort((a, b) => a.name.localeCompare(b.name, 'ja-JP'));
+      list = [...list].sort(compareResidentName);
     }
     return list;
   }, [residentStatusList, searchTerm, sortKey]);

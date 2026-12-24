@@ -10,9 +10,8 @@ import { Loader2, ArrowLeft, ChevronsLeftRight } from 'lucide-react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { useNicknames } from '@/lib/data/nicknames';
-import { Feeling, Relation, Nickname } from '@/types';
+import { Feeling } from '@/types';
 import { useEvents } from '@/lib/data/events'; // 追加
-import { EventLog } from '@/types'; // EventLog をインポート
 import {
     isConversationPayload,
     toJstDateKey,
