@@ -5,7 +5,7 @@ Reladen プロジェクトで作業するエージェント向けのガイドで
 ## プロジェクト概要
 - Reladen は「自作キャラクター同士の内面・関係変化を観察する」ことが主目的のゲーム。プレイヤーは管理人として見守る立場で、介入は相談回答など最小限。
 - 技術スタックは Next.js (App Router) + TypeScript + Tailwind + Supabase + Drizzle。ローカルファースト（IndexedDB / Tauri）で、クラウドへ同期する構成。
-- LLMは役割分担を明確化: コードが「何を話すか」を決め、LLM が「どう話すか」を生成。会話生成は `GPT-5.1`、補助生成（シチュエーション/天気コメント/最近の出来事など）は `GPT-4o-mini` を使う。
+- LLMは役割分担を明確化: コードが「何を話すか」を決め、LLM が「どう話すか」を生成。会話生成は `gpt-6.1-terra`、補助生成（シチュエーション/天気コメント/最近の出来事など）は `gpt-6-luna` を使う。
 - 感情評価の重みは `public/config/conversation-weights.json` と `apps/web/lib/evaluation/weights.ts` で管理。
 
 ## 仕様の参照優先順位
