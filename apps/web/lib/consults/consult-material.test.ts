@@ -42,6 +42,7 @@ describe("相談のプロンプト", () => {
     expect(user).toContain("話の種: 虹\n見逃した");
     expect(system).toContain("管理人が答えられる質問を1つだけ");
     expect(system).toContain("名前では呼ばない");
+    expect(system).toContain("住人の口調・語尾・一人称をうつさない");
   });
 
   it("ほかの住人は、決めてある呼び方で呼ばせる", () => {
