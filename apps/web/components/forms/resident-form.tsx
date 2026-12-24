@@ -32,6 +32,7 @@ import { relationTypeEnum } from '@/lib/drizzle/schema';
 import { useFormDirty } from '@/components/providers/FormDirtyProvider';
 import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
+import { toHiragana } from '@repo/shared/logic/resident-name';
 import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
 import { ABOUT_MAX_LENGTH, LINE_SITUATIONS, MAX_PEOPLE, NOTE_MAX_LENGTH, PLAYER_CALL_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
@@ -628,8 +629,8 @@ export function ResidentForm({
     const payload: Partial<Resident> = {
       id: values.id,
       name: values.name,
-      // 消したことも保存するため、空なら null を送る
-      yomigana: values.yomigana.trim() || null,
+      // ひらがなに揃えて保存する。消したことも保存するため、空なら null を送る
+      yomigana: toHiragana(values.yomigana).trim() || null,
       mbti: normalizedMbti,
       traits: values.traits,
 

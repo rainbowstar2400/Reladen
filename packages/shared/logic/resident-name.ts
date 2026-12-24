@@ -3,12 +3,14 @@
 
 export type NamedResident = { name: string; yomigana?: string | null };
 
-/** 比べるために、カタカナをひらがなに揃え、空白を除く */
+/** カタカナをひらがなに揃える。半角カタカナも直す */
+export function toHiragana(text: string): string {
+  return text.normalize("NFKC").replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+
+/** 比べるために、ひらがなに揃え、空白を除く */
 function normalize(text: string): string {
-  return text
-    .normalize("NFKC")
-    .replace(/\s+/g, "")
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  return toHiragana(text).replace(/\s+/g, "");
 }
 
 /** 名前かよみがなに、探している文字が入っているか。何も入力していなければ全員が当てはまる */

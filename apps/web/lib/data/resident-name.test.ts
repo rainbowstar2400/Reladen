@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { compareResidentName, matchesResidentName } from '@repo/shared/logic/resident-name';
+import { compareResidentName, matchesResidentName, toHiragana } from '@repo/shared/logic/resident-name';
 
 const aoi = { name: '葵', yomigana: 'あおい' };
+
+describe('よみがなをひらがなに揃える', () => {
+  it.each([
+    ['アオイ', 'あおい'],
+    ['ｶｴﾃﾞ', 'かえで'],
+    ['ルーク', 'るーく'],
+    ['やまだ ハナ', 'やまだ はな'],
+    ['あおい', 'あおい'],
+  ])('「%s」は「%s」になる', (input, expected) => {
+    expect(toHiragana(input)).toBe(expected);
+  });
+});
 
 describe('住人の名前で探す', () => {
   it.each(['葵', 'あお', 'アオイ', ' あおい '])('「%s」で見つかる', (term) => {
