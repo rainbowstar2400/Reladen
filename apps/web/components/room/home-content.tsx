@@ -1139,11 +1139,9 @@ export function HomeContent() {
             aria-label="願い事"
             title="願い事"
             onClick={() => navigateDesk('/wishes', 'desk')}
-            className="absolute bottom-0 left-[calc(100%+20px)] rounded-2xl transition hover:-translate-y-0.5"
+            className="absolute bottom-2 left-[calc(100%+28px)] rounded-2xl transition hover:-translate-y-0.5"
           >
-            <GlassPanel className="p-4 text-[#243749]">
-              <WishStar className="h-8 w-8" />
-            </GlassPanel>
+            <WishStar className="w-16 rotate-[10deg] drop-shadow-[0_6px_6px_rgba(40,22,6,0.4)]" />
           </button>
         </div>
 
