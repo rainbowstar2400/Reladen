@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { fetchEventById, useMarkNotificationRead, useNotifications } from '@/lib/data/notifications';
@@ -11,7 +12,7 @@ import { replaceResidentIds, useResidentNameMap, useResidents } from '@/lib/data
 import { useWorldWeather } from '@/lib/data/use-world-weather';
 import type { WeatherKind } from '@repo/shared/types';
 import { compareResidentName, matchesResidentName } from '@repo/shared/logic/resident-name';
-import { WishStar } from '@/components/room/wish-star';
+import wishStarImage from '@/components/room/wish-star.webp';
 import { listLocal } from '@/lib/db-local';
 import { useFeelings } from '@/lib/data/feelings';
 import { GlassPanel } from '@/components/ui-demo/glass-panel';
@@ -1133,15 +1134,20 @@ export function HomeContent() {
               {now ? now.toLocaleTimeString() : '--:--:--'}
             </div>
           </GlassPanel>
-          {/* 願い事の入口 */}
+          {/* 願い事の入口。机に置いてある「ほしの欠片」 */}
           <button
             type="button"
             aria-label="願い事"
             title="願い事"
             onClick={() => navigateDesk('/wishes', 'desk')}
-            className="absolute bottom-2 left-[calc(100%+28px)] rounded-2xl transition hover:-translate-y-0.5"
+            className="absolute bottom-0 left-[calc(100%+20px)] w-20 rounded-2xl transition hover:-translate-y-0.5"
           >
-            <WishStar className="w-16 rotate-[10deg] drop-shadow-[0_6px_6px_rgba(40,22,6,0.4)]" />
+            <Image
+              src={wishStarImage}
+              alt=""
+              unoptimized
+              className="drop-shadow-[3px_6px_4px_rgba(40,22,6,0.5)]"
+            />
           </button>
         </div>
 
