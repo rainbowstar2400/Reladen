@@ -33,6 +33,7 @@ import { useFormDirty } from '@/components/providers/FormDirtyProvider';
 import { useLeaveConfirm } from '@/lib/hooks/useLeaveConfirm';
 import { usePresetsByCategory, useUpsertPreset } from '@/lib/data/presets';
 import { toHiragana } from '@repo/shared/logic/resident-name';
+import { Loader2 } from 'lucide-react';
 import { TRAIT_BEHAVIOR_MAP, traitTier } from '@repo/shared/gpt/prompts/trait-descriptions';
 import { ABOUT_MAX_LENGTH, LINE_SITUATIONS, MAX_PEOPLE, NOTE_MAX_LENGTH, PLAYER_CALL_MAX_LENGTH, parseProfileNotes, type ProfileNotes } from '@repo/shared/types/profile-notes';
 import { DEFAULT_TRAITS, FEELING_LABELS, RELATION_LABELS, TRAIT_LABELS } from '@/lib/constants/labels';
@@ -138,13 +139,16 @@ function describeTrait(key: keyof typeof TRAIT_LABELS, value: number): string {
 /** 保存された値から、補足の欄の初期値を作る */
 function toNoteFields(resident: Partial<Resident> | undefined) {
   const notes = parseProfileNotes(resident?.profile_notes);
+  // 書かれていない欄も空文字で入れる。欄が抜けていると、触っていなくても編集済みと判定される
+  const withBlanks = (labels: object, saved: Partial<Record<string, string>> | undefined): Record<string, string> =>
+    Object.fromEntries(Object.keys(labels).map((key) => [key, saved?.[key] ?? '']));
   return {
     interests: resident?.interests?.map((value) => ({ value, note: notes.topics?.[value] ?? '' })) ?? [],
-    traitNotes: { ...notes.traits } as Record<string, string>,
+    traitNotes: withBlanks(TRAIT_LABELS, notes.traits),
     people: notes.people ?? [],
     about: notes.about ?? '',
     playerCall: notes.playerCall ?? '',
-    lines: { ...notes.lines } as Record<string, string>,
+    lines: withBlanks(LINE_SITUATIONS, notes.lines),
   };
 }
 
@@ -200,29 +204,45 @@ const hasRelationChanges = (relation?: TempRelationData) => {
   );
 };
 
-export function ResidentForm({
-  defaultValues,
-  onSubmitted,
-}: {
+type ResidentFormProps = {
   // 編集時は Relation データも受け取る
   defaultValues?: Partial<Resident>;
   onSubmitted?: () => void;
-}) {
+};
+
+/**
+ * 口調・一人称・職業は、プリセットを読み込むまで名前が分からない。
+ * 読み込む前に編集を始めると未選択のまま残るため、そろってからフォームを出す。
+ */
+export function ResidentForm(props: ResidentFormProps) {
+  const speech = usePresetsByCategory('speech');
+  const occupation = usePresetsByCategory('occupation');
+  const firstPerson = usePresetsByCategory('first_person');
+
+  if (speech.isPending || occupation.isPending || firstPerson.isPending) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        読み込み中…
+      </div>
+    );
+  }
+  return <ResidentFormFields {...props} />;
+}
+
+function ResidentFormFields({ defaultValues, onSubmitted }: ResidentFormProps) {
   const router = useRouter();
 
   const formDefaultValues = defaultValues as Partial<ResidentWithRelations>;
 
-  const { data: speechPresets = [], isLoading: isLoadingSpeech } = usePresetsByCategory('speech');
-  const { data: occPresets = [], isLoading: isLoadingOcc } = usePresetsByCategory('occupation');
-  const { data: fpPresets = [], isLoading: isLoadingFp } = usePresetsByCategory('first_person');
+  const { data: speechPresets = [] } = usePresetsByCategory('speech');
+  const { data: occPresets = [] } = usePresetsByCategory('occupation');
+  const { data: fpPresets = [] } = usePresetsByCategory('first_person');
 
   // すべてのプリセットをマージ (デフォルトプリセット含む)
   const allPresets = useMemo(() => {
     return [...speechPresets, ...occPresets, ...fpPresets];
   }, [speechPresets, occPresets, fpPresets]);
-
-  // ローディング状態をマージ
-  const isLoadingPresets = isLoadingSpeech || isLoadingOcc || isLoadingFp;
 
   const upsertPreset = useUpsertPreset();
 
@@ -286,7 +306,7 @@ export function ResidentForm({
   };
 
   const findPresetById = (id: string | undefined): Preset | undefined => {
-    if (!id || isLoadingPresets) return undefined;
+    if (!id) return undefined;
     return allPresets.find((p: Preset) => p.id === id);
   };
 
@@ -313,10 +333,7 @@ export function ResidentForm({
   const defaultFpPreset = findPresetById(formDefaultValues?.firstPerson);
 
   const initialValues = useMemo(() => {
-      const traitsObj =
-        formDefaultValues?.traits && typeof formDefaultValues.traits === 'object'
-          ? (formDefaultValues.traits as any)
-          : { ...DEFAULT_TRAITS };
+      const traitsObj = { ...DEFAULT_TRAITS, ...formDefaultValues?.traits };
       const timeToHour = (time: string | undefined): number | undefined => {
         if (typeof time === 'string' && time.includes(':')) {
           const hour = parseInt(time.split(':')[0], 10);
@@ -333,6 +350,9 @@ export function ResidentForm({
         ...formDefaultValues,
         name: formDefaultValues?.name ?? '',
         yomigana: formDefaultValues?.yomigana ?? '',
+        // 空の項目も、toNoteFields と同じ理由で欄ごと入れておく
+        gender: formDefaultValues?.gender ?? undefined,
+        age: formDefaultValues?.age ?? undefined,
         mbti: formDefaultValues?.mbti ?? undefined,
         traits: traitsObj,
 
@@ -360,14 +380,6 @@ export function ResidentForm({
     resolver: zodResolver(residentFormSchema),
     defaultValues: initialValues,
   });
-
-  // 口調・一人称・職業は、プリセットを読み込むまで名前が分からない。読み込めたら、編集前に限り入れ直す
-  const { reset: resetForm, formState: { isDirty: isEdited } } = form;
-  useEffect(() => {
-    if (!isLoadingPresets && !isEdited) resetForm(initialValues);
-    // 編集を始めたあとや、保存で値が変わったときには動かさない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoadingPresets, resetForm]);
 
   // ローカルの isDirty 状態を取得
   const { isDirty: isFormDirty } = form.formState;
@@ -933,11 +945,10 @@ export function ResidentForm({
                         }
                       }}
                       value={isOccupationManual ? MANUAL_INPUT_KEY : field.value ?? ''}
-                      disabled={isLoadingPresets}
                     >
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder={isLoadingPresets ? "読み込み中..." : "（未選択）"} />
+                          <SelectValue placeholder="（未選択）" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -1019,11 +1030,10 @@ export function ResidentForm({
                       }
                     }}
                     value={isFirstPersonManual ? MANUAL_INPUT_KEY : field.value ?? ''}
-                    disabled={isLoadingPresets}
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder={isLoadingPresets ? "読み込み中..." : "（未選択）"} />
+                        <SelectValue placeholder="（未選択）" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -1106,11 +1116,10 @@ export function ResidentForm({
                       }
                     }}
                     value={isSpeechManual ? MANUAL_INPUT_KEY : field.value ?? ''}
-                    disabled={isLoadingPresets}
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder={isLoadingPresets ? "読み込み中..." : "（未選択）"} />
+                        <SelectValue placeholder="（未選択）" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
