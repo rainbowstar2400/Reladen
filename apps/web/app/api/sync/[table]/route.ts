@@ -341,6 +341,9 @@ async function pushConsultAnswersRows(args: {
   };
 }
 
+// 1回で返る行数と URL の長さに上限があるため、分けて問い合わせる
+const EXISTING_LOOKUP_CHUNK = 200;
+
 async function fetchExistingUpdatedAtById(args: {
   sb: ReturnType<typeof createAuthedClient>;
   table: AllowedTable;
@@ -349,14 +352,17 @@ async function fetchExistingUpdatedAtById(args: {
   const uniqueIds = [...new Set(args.ids.filter((id) => typeof id === 'string' && id.length > 0))];
   if (uniqueIds.length === 0) return new Map<string, string>();
 
-  const { data, error } = await args.sb.from(args.table).select('id,updated_at').in('id', uniqueIds);
-  if (error) throw asHttpError('select failed', error);
-
   const map = new Map<string, string>();
-  for (const row of data ?? []) {
-    if (typeof row?.id !== 'string') continue;
-    if (typeof row?.updated_at === 'string') {
-      map.set(row.id, row.updated_at);
+  for (let i = 0; i < uniqueIds.length; i += EXISTING_LOOKUP_CHUNK) {
+    const chunk = uniqueIds.slice(i, i + EXISTING_LOOKUP_CHUNK);
+    const { data, error } = await args.sb.from(args.table).select('id,updated_at').in('id', chunk);
+    if (error) throw asHttpError('select failed', error);
+
+    for (const row of data ?? []) {
+      if (typeof row?.id !== 'string') continue;
+      if (typeof row?.updated_at === 'string') {
+        map.set(row.id, row.updated_at);
+      }
     }
   }
   return map;
@@ -606,7 +612,15 @@ export async function POST(req: NextRequest, { params }: { params: { table: stri
         const rowsToUpsert = rowsWithMeta.filter((row) => {
           if (!row.id) return true;
           const currentUpdatedAt = existingUpdatedAtById.get(row.id);
-          if (!currentUpdatedAt) return true;
+          if (!currentUpdatedAt) {
+            // クラウドにない行の削除は、登録しない。登録すると、クラウドから完全に消した行が
+            // 端末に残った削除済みの行から戻ってしまう
+            if (row.payload.deleted === true) {
+              consumedIndexes.push(row.index);
+              return false;
+            }
+            return true;
+          }
           const shouldApply = shouldApplyIncomingByLww(currentUpdatedAt, row.updatedAt);
           if (!shouldApply) consumedIndexes.push(row.index);
           return shouldApply;

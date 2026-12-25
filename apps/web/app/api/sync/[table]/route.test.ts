@@ -851,6 +851,52 @@ describe('POST /api/sync/[table]', () => {
     expect(mocks.upsert.mock.calls[0][0][0].family_sub_type).toBe('sister');
   });
 
+  describe('削除済みの行の受け取り', () => {
+    const uuid = (n: number) => `30303030-3030-4303-8303-${String(n).padStart(12, '0')}`;
+    const deletedPreset = (n: number) => ({
+      data: {
+        id: uuid(n), category: 'speech', label: 'タメ口',
+        updated_at: '2026-12-25T00:00:00.000Z', deleted: true,
+      },
+      updated_at: '2026-12-25T00:00:00.000Z',
+      deleted: true,
+    });
+    const push = async (changes: unknown[]) => {
+      const res = await POST(makeRequest('presets', { changes }) as any, { params: { table: 'presets' } } as any);
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+
+    beforeEach(() => {
+      mocks.upsert.mockResolvedValue({ error: null });
+      mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
+    });
+
+    it('クラウドから完全に消した行は、登録し直さない', async () => {
+      mocks.in.mockResolvedValue({ data: [], error: null });
+
+      const data = await push([deletedPreset(1)]);
+
+      expect(mocks.upsert).not.toHaveBeenCalled();
+      // 処理済みとして返し、端末が送り続けないようにする
+      expect(data.pushResult.consumedIndexes).toEqual([0]);
+    });
+
+    it('クラウドにある行の削除は、件数が多くても届く', async () => {
+      // 1回の問い合わせで返る行数には上限がある
+      mocks.in.mockImplementation(async (_column: string, ids: string[]) => ({
+        data: ids.slice(0, 200).map((id) => ({ id, updated_at: '2026-03-24T00:00:00.000Z' })),
+        error: null,
+      }));
+
+      await push(Array.from({ length: 450 }, (_, n) => deletedPreset(n)));
+
+      const saved = mocks.upsert.mock.calls.flatMap(([rows]: any[]) => rows);
+      expect(saved).toHaveLength(450);
+      expect(saved.every((row: any) => row.deleted === true)).toBe(true);
+    });
+  });
+
   it('同期許可列: residents.profile_notes と yomigana を upsert する', async () => {
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.from.mockImplementation((_table: string) => makeSyncTableFromMock());
