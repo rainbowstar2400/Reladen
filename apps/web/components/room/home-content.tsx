@@ -11,6 +11,7 @@ import { replaceResidentIds, useResidentNameMap, useResidents } from '@/lib/data
 import { useWorldWeather } from '@/lib/data/use-world-weather';
 import type { WeatherKind } from '@repo/shared/types';
 import { compareResidentName, matchesResidentName } from '@repo/shared/logic/resident-name';
+import { WishStar } from '@/components/room/wish-star';
 import { listLocal } from '@/lib/db-local';
 import { useFeelings } from '@/lib/data/feelings';
 import { GlassPanel } from '@/components/ui-demo/glass-panel';
@@ -1132,14 +1133,16 @@ export function HomeContent() {
               {now ? now.toLocaleTimeString() : '--:--:--'}
             </div>
           </GlassPanel>
-          {/* 願い事の入口。見た目は仮のもの */}
+          {/* 願い事の入口 */}
           <button
             type="button"
             aria-label="願い事"
             title="願い事"
             onClick={() => navigateDesk('/wishes', 'desk')}
-            className="absolute bottom-4 left-[calc(100%+28px)] h-11 w-11 rounded-[10px] border border-white/60 bg-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_12px_rgba(30,16,4,0.25)] backdrop-blur-[18px] transition hover:-translate-y-0.5 hover:bg-white/40"
-          />
+            className="absolute bottom-2 left-[calc(100%+24px)] rounded-2xl transition hover:-translate-y-0.5"
+          >
+            <WishStar />
+          </button>
         </div>
 
         <button
